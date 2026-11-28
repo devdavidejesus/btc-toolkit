@@ -106,8 +106,9 @@ Copy-paste `jq` recipes: [`docs/cookbook.md`](https://github.com/devdavidejesus/
 
 Listed on bitcoin.org's [Development page](https://bitcoin.org/en/development#more), among the
 [developer tools](https://www.lopp.net/bitcoin-information/developer-tools.html) in Jameson Lopp's Bitcoin resources,
-and in [awesome-osint](https://github.com/jivoi/awesome-osint) and
-[awesome-blockchain](https://github.com/yjjnls/awesome-blockchain/blob/master/BitCoin/awesome.md#utilities).
+and in [awesome-osint](https://github.com/jivoi/awesome-osint),
+[awesome-blockchain](https://github.com/yjjnls/awesome-blockchain/blob/master/BitCoin/awesome.md#utilities) and
+[awesome-bitcoin](https://github.com/igorbarinov/awesome-bitcoin#utilities).
 
 ## Roadmap
 
