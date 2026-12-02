@@ -211,6 +211,8 @@ class TestVerifyCli(unittest.TestCase):
         with _api(), patch.object(verify, "STRONG_DIFFICULTY", 0.5):
             code, out = self._run(["verify", GENESIS_TXID])
         self.assertIn("✓ VERIFIED", out)
+        # The block is named by both ends of its hash: a strong block's hash starts with many zero digits.
+        self.assertIn("included in block 00000000...0a8ce26f", out)
         with _api():
             code, out = self._run(["verify", GENESIS_TXID, "--json"])
         d = json.loads(out)

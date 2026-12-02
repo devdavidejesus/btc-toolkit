@@ -9,7 +9,7 @@ disables them everywhere (https://no-color.org).
 import os
 import sys
 
-_USE_COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+_USE_COLOR = sys.stdout is not None and sys.stdout.isatty() and not os.environ.get("NO_COLOR")
 
 
 def _c(code: str, text: str) -> str:

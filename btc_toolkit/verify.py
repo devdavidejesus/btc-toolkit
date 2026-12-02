@@ -47,6 +47,9 @@ _POW_LIMIT = {
     "testnet": 0xFFFF << 208,
     "signet": 0x00000377AE << 216,
 }
+# With your own API and no -n the chain is unknown ("custom"): accept the loosest limit of any chain, regtest's
+# (bits 0x207fffff), so a regtest proof checks out as weak work instead of failing as a forgery.
+_POW_LIMIT_UNKNOWN_CHAIN = 0x7FFFFF << 232
 _DIFF1_TARGET = 0xFFFF << 208  # difficulty 1
 
 # "Strong" work: a mainnet header at this difficulty or more. 50 T is ~2^77.5 hashes, over a third of a block's work
@@ -219,7 +222,9 @@ def verify_tx(txid: str, network: str = "mainnet") -> Verification:
 
     # 1. The raw transaction hashes to the txid.
     try:
-        tx = decode_tx(parse_hex(get_text(f"/tx/{txid}/hex", network)), network)
+        # Only the hashes and the size are used: "custom" derives no output addresses, which a hostile transaction
+        # with tens of thousands of outputs would make slow.
+        tx = decode_tx(parse_hex(get_text(f"/tx/{txid}/hex", network)), "custom")
     except ValueError as e:
         raise _fail(f"the raw transaction from the API does not decode: {e}") from None
     if tx.txid != txid:
@@ -262,7 +267,7 @@ def verify_tx(txid: str, network: str = "mainnet") -> Verification:
         target = header.target
     except ValueError as e:
         raise _fail(str(e)) from None
-    limit = _POW_LIMIT.get(network, _POW_LIMIT["signet"])  # an unknown chain: accept the loosest public limit
+    limit = _POW_LIMIT.get(network, _POW_LIMIT_UNKNOWN_CHAIN)
     if target > limit:
         raise _fail("the header's target is easier than the network allows")
     if int(header.hash, 16) > target:

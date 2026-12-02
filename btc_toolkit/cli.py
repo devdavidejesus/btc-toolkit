@@ -56,6 +56,8 @@ _EXPLORER = {
 }
 
 # Bidirectional-text controls can reorder what a terminal shows ("Trojan Source").
+# Zero-width joiner and non-joiner: they join emoji or shape Persian and Indic text, and hide nothing on their own.
+_JOINERS = {"\u200c", "\u200d"}
 _BIDI_CONTROLS = {"\u061c", "\u200e", "\u200f", *map(chr, range(0x202A, 0x202F)), *map(chr, range(0x2066, 0x206A))}
 
 
@@ -79,6 +81,12 @@ def _short(text: str, head: int = 8, tail: int = 8) -> str:
     return text if len(text) <= head + tail + 1 else f"{text[:head]}...{text[-tail:]}"
 
 
+def _error(message: str) -> None:
+    """Print an error to stderr. With stderr closed (`2>&-`, pythonw), say nothing: never fall back to stdout."""
+    if sys.stderr is not None:
+        print(message, file=sys.stderr)
+
+
 def _terminal_safe(text: str) -> str:
     """
     Escape control characters before printing untrusted text to a terminal.
@@ -86,12 +94,17 @@ def _terminal_safe(text: str) -> str:
     Anyone can write an OP_RETURN, an API can be hostile or broken, and items
     read with --file may come from someone else. Without this, such text could
     carry ANSI/OSC escape sequences (rewrite the screen, the window title,
-    links) or bidi controls that reorder what is displayed. They are shown
-    escaped (\\x1b). Used for on-chain text, error messages and echoed input.
+    links), bidi controls that reorder what is displayed, or invisible format
+    characters (zero-width spaces, Unicode tag characters) that hide text from
+    the reader but not from a program reading the output. They are shown
+    escaped (\\x1b, \\u200b). The zero-width joiner and non-joiner, which join
+    emoji or shape Persian and Indic text, are kept. Used for on-chain text,
+    error messages and echoed input.
     """
     return "".join(
         ch.encode("unicode_escape").decode("ascii")
-        if unicodedata.category(ch) in ("Cc", "Cs", "Zl", "Zp") or ch in _BIDI_CONTROLS else ch
+        if (unicodedata.category(ch) in ("Cc", "Cf", "Cs", "Zl", "Zp") and ch not in _JOINERS) or ch in _BIDI_CONTROLS
+        else ch
         for ch in text
     )
 
@@ -164,10 +177,10 @@ def _opreturn_raw(args: argparse.Namespace) -> int:
     try:
         results = decode_op_return(args.txid, args.network)
     except ValueError as e:
-        print(f"Error: {_terminal_safe(str(e))}", file=sys.stderr)
+        _error(f"Error: {_terminal_safe(str(e))}")
         return 2
     except MempoolAPIError as e:  # includes TransactionNotFoundError
-        print(f"Error: {_terminal_safe(str(e))}", file=sys.stderr)
+        _error(f"Error: {_terminal_safe(str(e))}")
         return 1
     for r in results:
         print(r.raw_hex)
@@ -786,7 +799,11 @@ def _cmd_decode(args: argparse.Namespace) -> int:
         return 0
     _header("decode", "TXID:   ", f"{tx.txid[:8]}...{tx.txid[-8:]}", args.network, source=source)
     if args.decode_txid is not None:
-        print(f"  {c.green('✓')} The raw transaction hashes to the txid asked for (recomputed locally)\n")
+        print(f"  {c.green('✓')} The raw transaction hashes to the txid asked for (recomputed locally)")
+        if tx.segwit:
+            print(f"  {c.dim('  The txid does not cover the witness: the WTXID, the sizes and the witness items')}")
+            print(f"  {c.dim('  below are not covered by this check.')}")
+        print()
     print(f"  ├─ TXID:       {tx.txid}")
     if tx.segwit:
         print(f"  ├─ WTXID:      {tx.wtxid}")
@@ -850,12 +867,12 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     if error is not None:
         print(f"  {c.red('✗')} {_terminal_safe(error)}\n")
         return code
-    where = f"block #{v.block_height:,} ({v.block_time_utc})"
+    where = f"block {_short(v.block_hash)} ({v.block_time_utc})"  # the header's own fields; the height is the API's
     if v.work == "strong":
         print(f"  {c.green('✓ VERIFIED')} — included in {where}\n")
     else:
         print(f"  {c.yellow('⚠ CONSISTENT, WEAK WORK')} — the proof leads to {where}\n")
-    print(f"  {c.dim(f'Block {v.block_hash} (height as reported by the API)')}\n")
+    print(f"  {c.dim(f'Block {v.block_hash} · height #{v.block_height:,}, as reported by the API')}\n")
     for n, (name, detail) in enumerate(v.checks):
         corner = "└─" if n == len(v.checks) - 1 else "├─"
         bar = "  " if n == len(v.checks) - 1 else "│ "
@@ -872,7 +889,7 @@ def _cmd_verify(args: argparse.Namespace) -> int:
 def _verify_notes(work: str, network: str) -> list[str]:
     strong = format_difficulty(STRONG_DIFFICULTY)
     if work == "strong":
-        return ["Checked by computation from raw bytes, not taken from the API. Forging this header would",
+        return ["Computed from the raw bytes, not taken on the API's word. Forging this header would",
                 f"take difficulty {strong}+ of work. The block height is the API's, and only",
                 "a full node proves the block is in the chain everyone follows."]
     if network == "mainnet":
@@ -1183,9 +1200,19 @@ def run(argv: list[str] | None = None) -> int:
     except BrokenPipeError:
         # The reader went away (`btc-toolkit tx - --json | head -1`): stop quietly, as Python's documentation
         # recommends. Pointing stdout at devnull keeps the interpreter's final flush from failing again.
-        with contextlib.suppress(OSError, ValueError):  # ValueError: a stdout without a file descriptor
-            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        _silence_stdout()
         return 1
+    except OSError as e:
+        # Writing the output failed for another reason: a full disk (`> /dev/full`), an I/O error.
+        _silence_stdout()
+        _error(f"Error: cannot write the output: {_terminal_safe(e.strerror or str(e))}")
+        return 1
+
+
+def _silence_stdout() -> None:
+    """Point stdout at devnull, so the interpreter's final flush does not fail (and print a traceback) again."""
+    with contextlib.suppress(OSError, ValueError, AttributeError):  # no file descriptor, or no stdout at all
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
 
 
 def _run(argv: list[str] | None) -> int:
@@ -1195,6 +1222,11 @@ def _run(argv: list[str] | None) -> int:
     # Flags win over environment variables. The API is --api-url, else $BTC_TOOLKIT_API_URL — which -n alone
     # overrides, to reach a public preset. The network is -n (it also names the chain of an --api-url); else
     # "custom" (unknown) with an API URL; else $BTC_TOOLKIT_NETWORK; else mainnet.
+    flag_api_url = getattr(args, "api_url", None)
+    if flag_api_url is not None and not flag_api_url.strip():
+        # An empty --api-url (an unset shell variable: --api-url "$NODE") must not fall back to mempool.space.
+        _error("Error: --api-url is empty: give your instance's API root, e.g. http://umbrel.local:3006/api")
+        return 2
     network_flag = getattr(args, "network", None)
     offline = args.command == "validate" or (args.command == "decode" and getattr(args, "decode_txid", None) is None)
     env_api_url = None if network_flag or offline else os.environ.get(ENV_API_URL) or None
@@ -1204,13 +1236,13 @@ def _run(argv: list[str] | None) -> int:
     elif network_flag is None:
         env_network = os.environ.get(ENV_NETWORK, "").strip().lower()
         if env_network and env_network not in SUPPORTED_NETWORKS:
-            print(f"Error: ${ENV_NETWORK} must be one of {', '.join(SUPPORTED_NETWORKS)}.", file=sys.stderr)
+            _error(f"Error: ${ENV_NETWORK} must be one of {', '.join(SUPPORTED_NETWORKS)}.")
             return 2
         args.network = env_network or "mainnet"
     try:
         set_api_base(api_url)
     except ValueError as e:
-        print(f"Error: {_terminal_safe(str(e))}", file=sys.stderr)
+        _error(f"Error: {_terminal_safe(str(e))}")
         return 2
 
     timeout = getattr(args, "timeout", None)
@@ -1218,20 +1250,20 @@ def _run(argv: list[str] | None) -> int:
         try:
             timeout = float(os.environ[ENV_TIMEOUT])
         except ValueError:
-            print(f"Error: ${ENV_TIMEOUT} must be a number.", file=sys.stderr)
+            _error(f"Error: ${ENV_TIMEOUT} must be a number.")
             return 2
     if timeout is not None:
         try:
             set_timeout(timeout)
         except ValueError as e:
-            print(f"Error: {_terminal_safe(str(e))}.", file=sys.stderr)
+            _error(f"Error: {_terminal_safe(str(e))}.")
             return 2
 
     key = _positional_key(args)
     try:
         items = _collect_items(args, key)
     except (OSError, ValueError) as e:
-        print(f"Error: {_terminal_safe(str(e))}", file=sys.stderr)
+        _error(f"Error: {_terminal_safe(str(e))}")
         return 2
     if items is None:
         code: int = args.func(args)
@@ -1239,7 +1271,7 @@ def _run(argv: list[str] | None) -> int:
     assert key is not None  # items is only a list when a positional key exists
 
     if not items:
-        print("Error: no items to process.", file=sys.stderr)
+        _error("Error: no items to process.")
         return 2
 
     global _BATCH

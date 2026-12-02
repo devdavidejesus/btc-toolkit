@@ -23,12 +23,13 @@ from btc_toolkit.utxo import get_utxos
 TXID = "a" * 64
 ADDR = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"
 TX = {"txid": TXID, "version": 2, "locktime": 0, "size": 200, "weight": 800, "fee": 500,
-      "vin": [{"sequence": 0xFFFFFFFF, "prevout": {"value": 2500}}], "vout": [{"value": 2000}],
+      "vin": [{"is_coinbase": False, "sequence": 0xFFFFFFFF, "prevout": {"value": 2500}}], "vout": [{"value": 2000}],
       "status": {"confirmed": True, "block_height": 1, "block_time": 1690000000}}
 ADDRESS = {"chain_stats": {"funded_txo_sum": 10, "spent_txo_sum": 0, "tx_count": 1},
            "mempool_stats": {"funded_txo_sum": 0, "spent_txo_sum": 0, "tx_count": 0}}
 BLOCK = {"id": "0" * 64, "height": 0, "timestamp": 1231006505, "tx_count": 1, "size": 285, "weight": 1140,
-         "version": 1, "merkle_root": "", "previousblockhash": None, "nonce": 2083236893, "bits": 486604799,
+         "version": 1, "merkle_root": "4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b",
+         "previousblockhash": None, "nonce": 2083236893, "bits": 486604799,
          "difficulty": 1, "mediantime": 1231006505}
 
 
@@ -69,10 +70,10 @@ class TestMalformedResponses(unittest.TestCase):
             self.assertIsNone(get_tx(TXID).block_height)
 
     def test_opreturn(self):
-        for vout in (None, "x", [None], ["x"], [{"scriptpubkey_type": 1}],
-                     [{"scriptpubkey_type": "op_return", "scriptpubkey_asm": None}]):
+        for vout in (None, "x", [None], ["x"], [{}], [{"scriptpubkey": 1}], [{"scriptpubkey": None}],
+                     [{"scriptpubkey": "6a0"}], [{"scriptpubkey": "6azz"}]):
             with self.subTest(vout=vout), \
-                    patch("btc_toolkit.opreturn.get_json", return_value={"vout": vout}):
+                    patch("btc_toolkit.opreturn.get_json", return_value={"vin": [], "vout": vout}):
                 self.assert_api_error(lambda: decode_op_return(TXID))
 
     def test_balance(self):
@@ -154,17 +155,17 @@ class TestReviewFindings(unittest.TestCase):
             with self.subTest(path=path), patch("btc_toolkit.block.get_json", return_value=_with(BLOCK, path, value)):
                 self.assertRaises(MempoolAPIError, get_block, "0" * 64)
 
-    def test_raw_script_fallback_details(self):
+    def test_raw_script_details(self):
         cases = [({"scriptpubkey": "6A0548656C6C6F", "scriptpubkey_asm": ""}, "48656c6c6f"),   # uppercase: lowercased
-                 ({"scriptpubkey_asm": "OP_RETURN"}, "")]                                     # bare, no raw script
+                 ({"scriptpubkey": "6a", "scriptpubkey_asm": "OP_RETURN"}, "")]                 # a bare OP_RETURN
         for vout, expected in cases:
             vout = {"scriptpubkey_type": "op_return", **vout}
             with self.subTest(vout=vout), \
-                    patch("btc_toolkit.opreturn.fetch_transaction", return_value={"vout": [vout]}):
+                    patch("btc_toolkit.opreturn.fetch_transaction", return_value={"vin": [], "vout": [vout]}):
                 self.assertEqual(decode_op_return(TXID)[0].raw_hex, expected)
 
     def test_truncated_push_keeps_its_bytes(self):
-        tx = {"vout": [{"scriptpubkey_type": "op_return", "scriptpubkey": "6a05414243",
+        tx = {"vin": [], "vout": [{"scriptpubkey_type": "op_return", "scriptpubkey": "6a05414243",
                         "scriptpubkey_asm": "OP_RETURN OP_PUSHBYTES_5 <push past end>"}]}
         with patch("btc_toolkit.opreturn.fetch_transaction", return_value=tx):
             out = decode_op_return(TXID)
@@ -181,7 +182,7 @@ class TestOnChainTextInTheTerminal(unittest.TestCase):
 
     def _opreturn_text(self, payload: bytes) -> str:
         script = "6a" + format(len(payload), "02x") + payload.hex()
-        tx = {"vout": [{"scriptpubkey_type": "op_return", "scriptpubkey": script,
+        tx = {"vin": [], "vout": [{"scriptpubkey_type": "op_return", "scriptpubkey": script,
                         "scriptpubkey_asm": f"OP_RETURN OP_PUSHBYTES_{len(payload)} {payload.hex()}"}]}
         buf = io.StringIO()
         with patch("btc_toolkit.opreturn.fetch_transaction", return_value=tx), redirect_stdout(buf):
@@ -195,8 +196,8 @@ class TestOnChainTextInTheTerminal(unittest.TestCase):
         self.assertIn("Hello world, read me \\x1b]0;PWNED\\x07\\x1b[2J", out)
 
     def test_bidi_controls_are_shown_escaped(self):
-        out = self._opreturn_text("pay ‮evil".encode())
-        self.assertNotIn("‮", out)
+        out = self._opreturn_text("pay \u202eevil".encode())
+        self.assertNotIn("\u202e", out)
         self.assertIn("pay \\u202eevil", out)
 
     def test_line_and_paragraph_separators_are_shown_escaped(self):
@@ -210,7 +211,7 @@ class TestOnChainTextInTheTerminal(unittest.TestCase):
         self.assertIn("café ₿ 日本", out)
 
     def test_json_output_escapes_control_characters(self):
-        tx = {"vout": [{"scriptpubkey_type": "op_return", "scriptpubkey": "6a03" + b"a\x1bb".hex(),
+        tx = {"vin": [], "vout": [{"scriptpubkey_type": "op_return", "scriptpubkey": "6a03" + b"a\x1bb".hex(),
                         "scriptpubkey_asm": "OP_RETURN OP_PUSHBYTES_3 " + b"a\x1bb".hex()}]}
         buf = io.StringIO()
         with patch("btc_toolkit.opreturn.fetch_transaction", return_value=tx), redirect_stdout(buf):
@@ -248,7 +249,7 @@ class TestEveryUntrustedStringInTheTerminal(unittest.TestCase):
     def test_hashes_are_lowercased(self):
         upper = _with(_with(BLOCK, ("id",), "AB" * 32), ("previousblockhash",), "CD" * 32)
         with patch("btc_toolkit.block.get_json", return_value=upper):
-            blk = get_block("0" * 64)
+            blk = get_block("AB" * 32)
         self.assertEqual((blk.hash, blk.previousblockhash), ("ab" * 32, "cd" * 32))
 
     def test_api_error_text_is_escaped(self):
@@ -269,7 +270,7 @@ class TestEveryUntrustedStringInTheTerminal(unittest.TestCase):
 
 
 class TestRawAndLinks(unittest.TestCase):
-    TX = {"vout": [{"scriptpubkey_type": "op_return", "scriptpubkey": "6a0568656c6c6f",
+    TX = {"vin": [], "vout": [{"scriptpubkey_type": "op_return", "scriptpubkey": "6a0568656c6c6f",
                     "scriptpubkey_asm": "OP_RETURN OP_PUSHBYTES_5 68656c6c6f"},
                    {"scriptpubkey_type": "op_return", "scriptpubkey": "6a", "scriptpubkey_asm": "OP_RETURN"}]}
 
@@ -368,7 +369,7 @@ class TestInputAndResponseEdgeCases(unittest.TestCase):
             self.assertTrue(get_tx(TXID).is_rbf)  # a spend with a low sequence still signals RBF
 
     def test_opreturn_json_txid_is_lowercase(self):
-        tx = {"vout": [{"scriptpubkey_type": "op_return", "scriptpubkey": "6a0141",
+        tx = {"vin": [], "vout": [{"scriptpubkey_type": "op_return", "scriptpubkey": "6a0141",
                         "scriptpubkey_asm": "OP_RETURN OP_PUSHBYTES_1 41"}]}
         with patch("btc_toolkit.opreturn.fetch_transaction", return_value=tx):
             code, out, _ = self._run(["opreturn", "AB" * 32, "--json"])

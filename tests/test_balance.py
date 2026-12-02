@@ -93,7 +93,7 @@ class TestGetBalance(unittest.TestCase):
     def test_positive_balance(self, mock_get):
         # Funded 2 BTC, spent 0.5 BTC → 1.5 BTC confirmed
         mock_get.return_value = {
-            "address": "bc1qexample",
+            "address": "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
             "chain_stats": {
                 "funded_txo_sum": 200_000_000,
                 "spent_txo_sum": 50_000_000,
@@ -113,7 +113,7 @@ class TestGetBalance(unittest.TestCase):
     def test_unconfirmed_incoming(self, mock_get):
         # 1 BTC confirmed, 0.25 BTC incoming in mempool
         mock_get.return_value = {
-            "address": "bc1qexample",
+            "address": "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
             "chain_stats": {
                 "funded_txo_sum": 100_000_000,
                 "spent_txo_sum": 0,
@@ -134,7 +134,7 @@ class TestGetBalance(unittest.TestCase):
     @patch("btc_toolkit.balance.get_json")
     def test_to_dict_structure(self, mock_get):
         mock_get.return_value = {
-            "address": "bc1qexample",
+            "address": "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
             "chain_stats": {
                 "funded_txo_sum": 100_000_000,
                 "spent_txo_sum": 0,

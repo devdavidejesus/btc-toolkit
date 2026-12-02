@@ -17,6 +17,8 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
 - CI: Dependabot also keeps the hash-pinned CI tools in `.github/requirements` up to date. When the fuzzer finds a
   failure, the input that caused it is kept as an artifact of the run.
 - `SECURITY.md` says which versions receive security fixes.
+- CI: the weekly live test also reads a coinbase transaction, an OP_RETURN output without an address and a block by
+  height, so a required API field that the real API leaves out shows up there.
 - CI: every job has a `timeout-minutes` limit, so a stuck job stops in minutes instead of running for up to six
   hours; a new push to a pull request cancels the older Tests, Fuzz and CodeQL runs of that pull request (pushes
   to `main` and scheduled runs are never cancelled); jobs that ran on `ubuntu-latest` run on `ubuntu-24.04`, so
@@ -30,8 +32,31 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
 ### Fixed
 - The sdist ships `docs/`, so the test suite passes when it is run from the unpacked sdist, as distributions do
   (`tests/test_cookbook.py` reads the docs; the 1.8.3 sdist failed there). CI now runs the suite from the sdist.
+- `address` and `balance` report the address you asked for, and refuse an API answer about another address. Before,
+  they showed the API's `address` field and decoded its type, so a lying API could change both.
+- An API response missing a field a command needs, or with a negative amount, size or fee rate, is an API error
+  (exit code `1`). Before, a missing field read as 0, so an empty answer showed fee rates of 0 sat/vB or a balance of
+  zero. `tx` also refuses a fee that is not the inputs minus the outputs.
+- `block` refuses an answer about another block than the one asked for (another hash, or another height).
+- `opreturn` finds the OP_RETURN outputs, and reads what they carry, from the script bytes instead of the API's
+  `scriptpubkey_type` and `scriptpubkey_asm` labels.
+- `verify` with your own API and no `-n` (an unknown chain) accepts regtest's proof-of-work limit, so a regtest
+  proof is reported as weak work, as documented, instead of failing as a forgery.
+- No traceback when stdout or stderr is closed, when the output cannot be written (a full disk), or for an API URL
+  whose host name is not valid (`http://a..b/api` is rejected with exit code `2`). With stderr closed, errors are
+  dropped instead of being printed to stdout.
+- An empty `--api-url ""` (an unset shell variable) is an error (exit code `2`) instead of a silent fall back to
+  mempool.space.
+- `verify` names the block by its hash in its first line, and shows the height, which the API reports, on the line
+  below. `decode --txid` says that the txid does not cover the witness.
 
 ### Security
+- API: a redirect is followed only to the same host, and never from https to http; ftp:, file: and data: URLs are
+  not handled at all. Before, a hostile API could send the requests to another server, drop TLS, or hang a command
+  on a slow FTP server. A response shorter than its Content-Length is an error.
+- Terminal: invisible format characters (zero-width spaces, Unicode tag characters) in on-chain text, API responses
+  and input are shown escaped, like control characters, so text cannot hide from the reader what a program reading
+  the output sees.
 - CI: the release job signs with dnspython 2.9.2 (CVE-2026-128089, excessive memory and CPU use from a crafted WKS
   record in a zone file). dnspython reaches the signing tools through email-validator and never parses zone files
   there; btc-toolkit itself has no dependencies, and the built wheel's contents are unchanged.

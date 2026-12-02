@@ -1,6 +1,8 @@
 """Tests for the fee estimator."""
 
 import unittest
+
+from btc_toolkit.api import MempoolAPIError
 from unittest.mock import patch
 
 from btc_toolkit.fees import get_fees
@@ -88,12 +90,11 @@ class TestGetFees(unittest.TestCase):
         self.assertEqual(d["mempool"]["blocks_to_clear"], 3.0)
 
     @patch("btc_toolkit.fees.get_json")
-    def test_missing_fields_default_zero(self, mock_get):
-        # Defensive: partial API response doesn't crash
+    def test_missing_fields_are_an_api_error(self, mock_get):
+        # An empty or incompatible response is an error, never fee rates of 0 sat/vB.
         mock_get.side_effect = _mock_api({}, {})
-        est = get_fees()
-        self.assertEqual(est.fastest, 0)
-        self.assertEqual(est.mempool_tx_count, 0)
+        with self.assertRaisesRegex(MempoolAPIError, "'fastestFee' is missing"):
+            get_fees()
 
 
 if __name__ == "__main__":
