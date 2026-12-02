@@ -64,7 +64,8 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install --require-hashes -r .github/requirements/build.txt
-      - run: python -m build --no-isolation
+      - name: Build as the release does (file timestamps fixed to the commit's time)
+        run: SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" python -m build --no-isolation
       - name: Test the wheel as users get it (not the source tree)
         run: |
           python -m venv /tmp/wheel-env
@@ -73,6 +74,18 @@ jobs:
           test "$(/tmp/wheel-env/bin/btc-toolkit --version)" = "$expected"
           code=0; /tmp/wheel-env/bin/btc-toolkit tx nope || code=$?; test "$code" -eq 2
           code=0; /tmp/wheel-env/bin/btc-toolkit tx nope --json || code=$?; test "$code" -eq 2
+      - name: The wheel rebuilds byte for byte from a fresh clone, as docs/releases.md promises
+        run: |
+          umask 022
+          git -c advice.detachedHead=false clone -q . "$RUNNER_TEMP/rebuild"
+          cd "$RUNNER_TEMP/rebuild"
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" python -m build --wheel --no-isolation
+          cmp dist/*.whl "$GITHUB_WORKSPACE"/dist/*.whl
+      - name: Test the sdist as distributions build it (the suite must pass from the unpacked sdist alone)
+        run: |
+          mkdir /tmp/sdist
+          tar xzf dist/*.tar.gz -C /tmp/sdist --strip-components=1
+          cd /tmp/sdist && python -m unittest discover -s tests -t .
       - name: Zero dependencies — the wheel must declare no Requires-Dist
         run: |
           python -c "import zipfile, glob, sys; z = zipfile.ZipFile(glob.glob('dist/*.whl')[0]); meta = next(n for n in z.namelist() if n.endswith('/METADATA')); sys.exit('Requires-Dist' in z.read(meta).decode())"

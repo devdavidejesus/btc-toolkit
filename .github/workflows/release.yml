@@ -35,6 +35,10 @@ jobs:
       - name: Tag must point to a commit on main (merged through the protected branch)
         run: |
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "tag $GITHUB_REF_NAME is not on main"; exit 1; }
+      - name: Tag must be signed by the maintainer's SSH key (the key published in docs/releases.md)
+        run: |
+          printf '%s\n' 'devdavidejesus namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPGFOjKqQObWB/EYg5nz7JjfMM0y+6CIiPZbni9NuJ3g' > "$RUNNER_TEMP/allowed_signers"
+          git -c gpg.ssh.allowedSignersFile="$RUNNER_TEMP/allowed_signers" tag -v "$GITHUB_REF_NAME"
       - name: Tag must match the package version
         run: |
           v=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
@@ -52,7 +56,8 @@ jobs:
             echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
       - run: pip install --require-hashes -r .github/requirements/build.txt
-      - run: python -m build --no-isolation
+      - name: Build (the wheel is reproducible from the tag; see docs/releases.md)
+        run: SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" python -m build --no-isolation
       - name: Smoke-test the built wheel
         run: |
           python -m venv /tmp/wheel-env

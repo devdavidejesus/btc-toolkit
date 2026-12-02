@@ -2,3 +2,5 @@
 recursive-include tests *.py
 # test_completions.py checks the shell completion scripts, so the sdist ships them too.
 graft completions
+# test_cookbook.py checks docs/*.md against the CLI and the JSON schema, so the sdist ships the docs too.
+graft docs
