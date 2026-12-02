@@ -15,7 +15,8 @@ permissions: read-all
 
 jobs:
   analysis:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       security-events: write  # upload results to the Security tab
       id-token: write         # sign the published results (OIDC)
@@ -28,6 +29,11 @@ jobs:
           results_file: results.sarif
           results_format: sarif
           publish_results: true
+          # Fail loudly if the Scorecard API rejects the results (for example, over a workflow restriction);
+          # network errors and 5xx responses are still retried and only warn.
+          fail_on_publish_error: true
       - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        # The results file is written before publishing, so upload it even when the publish step fails.
+        if: ${{ !cancelled() && hashFiles('results.sarif') != '' }}
         with:
           sarif_file: results.sarif

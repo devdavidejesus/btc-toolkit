@@ -6,6 +6,17 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
 
 ## [Unreleased]
 
+### Changed
+- CI: every job has a `timeout-minutes` limit, so a stuck job stops in minutes instead of running for up to six
+  hours; a new push to a pull request cancels the older Tests, Fuzz and CodeQL runs of that pull request (pushes
+  to `main` and scheduled runs are never cancelled); jobs that ran on `ubuntu-latest` run on `ubuntu-24.04`, so
+  the Ubuntu release no longer changes underneath the project (`ubuntu-latest` is moving to Ubuntu 26.04; moving
+  to it will be a change of its own). The `macos-latest` and `windows-latest` compatibility jobs keep their labels,
+  because branch protection requires those check names. The fuzzer stops any input that runs for more than 30
+  seconds and reports it as a failure, so a hang shows up before the job's time limit. The Scorecard job now fails
+  if the Scorecard API rejects its results, instead of only warning, and still uploads its results file to the
+  Security tab.
+
 ### Security
 - CI: the release job signs with dnspython 2.9.2 (CVE-2026-128089, excessive memory and CPU use from a crafted WKS
   record in a zone file). dnspython reaches the signing tools through email-validator and never parses zone files
