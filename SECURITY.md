@@ -86,6 +86,12 @@ tag; you can diff its contents against the repository. See
 [`docs/releases.md`](https://github.com/devdavidejesus/btc-toolkit/blob/main/docs/releases.md) for the exact process and how to verify
 a package before installing it.
 
+## Supported versions
+
+Security fixes go into the latest release only. Upgrade the way you installed
+it: `pipx upgrade btc-toolkit`, `uv tool upgrade btc-toolkit`,
+`pip install -U btc-toolkit` or `brew upgrade btc-toolkit`.
+
 ## Reporting a vulnerability
 
 Please **do not** open a public issue for security-sensitive reports.

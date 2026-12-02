@@ -7,3 +7,7 @@ venv/
 build/
 dist/
 .coverage
+# Inputs saved by the fuzzer when it finds a failure
+/crash-*
+/timeout-*
+/oom-*

@@ -22,15 +22,21 @@ PyPI is what's in the repository.
 1. Changes land on `main` through a pull request. `main` is protected: the test
    matrix must be green and admins cannot bypass it. CI runs the suite on
    Python 3.11–3.15 (plus macOS and Windows), installs and tests the **built
-   wheel**, verifies it declares zero dependencies, lints and type-checks,
+   wheel**, checks that the wheel rebuilds byte for byte from a fresh clone,
+   runs the suite from the unpacked **sdist** (as distributions build it),
+   verifies the wheel declares zero dependencies, lints and type-checks,
    measures coverage, and runs CodeQL and the fuzzer.
-2. The maintainer pushes a tag `vX.Y.Z` on the merge commit.
+2. The maintainer pushes a tag `vX.Y.Z` on the merge commit, signed with their
+   SSH key (`git tag -s`).
 3. The [`release`](https://github.com/devdavidejesus/btc-toolkit/blob/main/.github/workflows/release.yml)
-   workflow checks that the tag points to a commit on `main` and matches the
-   package version, builds the sdist and wheel from a clean checkout, with the
-   build tool and the build backend (setuptools) pinned by hash, and
-   smoke-tests the wheel. Runs for the same tag never overlap, and a run for a
-   version already on PyPI publishes nothing. If a later job fails, use
+   workflow checks that the tag points to a commit on `main`, is signed with
+   the maintainer's SSH key (the one under "Tag" below) and matches the package
+   version. It builds the sdist and wheel from a clean checkout, with the build
+   tool and the build backend (setuptools) pinned by hash and the wheel's file
+   timestamps set to the tagged commit's time, so the wheel can be rebuilt byte
+   for byte (see "Rebuild" below), and smoke-tests the wheel. Runs for the same
+   tag never overlap, and a run for a version already on PyPI publishes
+   nothing. If a later job fails, use
    "Re-run failed jobs" (re-running everything would skip publishing).
 4. The same workflow publishes to PyPI through **Trusted Publishing**: PyPI
    accepts the upload because GitHub proves, with a short-lived OIDC token,
@@ -115,6 +121,34 @@ git -C /tmp/verify/src checkout -q vX.Y.Z
 diff -r /tmp/verify/btc_toolkit-X.Y.Z/btc_toolkit /tmp/verify/src/btc_toolkit && echo "source matches tag"
 ```
 
+**Rebuild** — from 1.8.4 on, the wheel on PyPI can be rebuilt from the tag,
+byte for byte, with the same pinned build tools and a CPython 3.11 or newer
+that uses the reference zlib (the release uses `actions/setup-python` on
+Ubuntu 24.04):
+
+```bash
+umask 022  # the file permissions recorded in the wheel follow the umask
+git clone https://github.com/devdavidejesus/btc-toolkit /tmp/verify/rebuild
+cd /tmp/verify/rebuild && git checkout -q vX.Y.Z
+python3 -m venv /tmp/verify/env
+/tmp/verify/env/bin/pip install --require-hashes -r .github/requirements/build.txt
+SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" /tmp/verify/env/bin/python -m build --wheel --no-isolation
+/tmp/verify/env/bin/pip download btc-toolkit==X.Y.Z --no-deps --only-binary :all: -d /tmp/verify/pypi
+shasum -a 256 dist/btc_toolkit-X.Y.Z-py3-none-any.whl /tmp/verify/pypi/btc_toolkit-X.Y.Z-py3-none-any.whl
+```
+
+The two digests must be equal. Pythons that use zlib-ng instead (Fedora 40 and
+later, for example) compress differently: the files inside are the same, but
+the wheel's digest is not. `python3 -c "import zlib; print(zlib.ZLIB_RUNTIME_VERSION)"`
+prints a version ending in `zlib-ng` on those. Compare the files instead:
+
+```bash
+mkdir /tmp/verify/a /tmp/verify/b
+unzip -q dist/btc_toolkit-X.Y.Z-py3-none-any.whl -d /tmp/verify/a
+unzip -q /tmp/verify/pypi/btc_toolkit-X.Y.Z-py3-none-any.whl -d /tmp/verify/b
+diff -r /tmp/verify/a /tmp/verify/b && echo "same files"
+```
+
 **Dependencies** — there is nothing to resolve:
 
 ```bash
@@ -127,7 +161,9 @@ SHA-256, and `brew` refuses to install a file that does not match.
 
 ## What is not (yet) provided
 
-- Reproducible-build byte identity of the wheel. The attestation proves where a
-  file was built; the sdist ↔ tag diff above proves what it contains.
+- Byte identity of the sdist: the archive records the time it was built. The
+  attestation proves where it was built; the sdist ↔ tag diff above proves what
+  it contains. Wheels up to 1.8.3 were built without fixed timestamps, so they
+  cannot be rebuilt byte for byte either.
 - Releases up to 1.4.0 were uploaded manually and carry no attestations, and
   their tags are not signed.

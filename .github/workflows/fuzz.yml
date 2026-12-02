@@ -40,3 +40,13 @@ jobs:
         # -timeout=30 turns an input that hangs a parser into a reported failure with the input in the log;
         # libFuzzer's default per-input limit (1200 s) is longer than this job's timeout.
         run: python fuzz/fuzz_parsers.py -max_total_time=120 -timeout=30 -print_final_stats=1
+      - name: Keep the input that made the fuzzer fail
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-failure
+          path: |
+            crash-*
+            timeout-*
+            oom-*
+          if-no-files-found: ignore

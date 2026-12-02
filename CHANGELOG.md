@@ -6,7 +6,17 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
 
 ## [Unreleased]
 
+### Added
+- Release: the wheel can be rebuilt byte for byte from its tag with the pinned build tools and a CPython that uses the
+  reference zlib; the release build fixes the wheel's file timestamps to the tagged commit's time, and CI checks on
+  every pull request that a fresh clone rebuilds the same wheel. See "Rebuild" in `docs/releases.md`.
+
 ### Changed
+- Release: the workflow refuses a tag that is not signed with the maintainer's SSH key, before anything is built or
+  published.
+- CI: Dependabot also keeps the hash-pinned CI tools in `.github/requirements` up to date. When the fuzzer finds a
+  failure, the input that caused it is kept as an artifact of the run.
+- `SECURITY.md` says which versions receive security fixes.
 - CI: every job has a `timeout-minutes` limit, so a stuck job stops in minutes instead of running for up to six
   hours; a new push to a pull request cancels the older Tests, Fuzz and CodeQL runs of that pull request (pushes
   to `main` and scheduled runs are never cancelled); jobs that ran on `ubuntu-latest` run on `ubuntu-24.04`, so
@@ -16,6 +26,10 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
   seconds and reports it as a failure, so a hang shows up before the job's time limit. The Scorecard job now fails
   if the Scorecard API rejects its results, instead of only warning, and still uploads its results file to the
   Security tab.
+
+### Fixed
+- The sdist ships `docs/`, so the test suite passes when it is run from the unpacked sdist, as distributions do
+  (`tests/test_cookbook.py` reads the docs; the 1.8.3 sdist failed there). CI now runs the suite from the sdist.
 
 ### Security
 - CI: the release job signs with dnspython 2.9.2 (CVE-2026-128089, excessive memory and CPU use from a crafted WKS

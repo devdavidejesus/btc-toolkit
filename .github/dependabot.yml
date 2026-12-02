@@ -1,5 +1,6 @@
-# btc-toolkit has no Python dependencies; this only keeps the pinned
-# GitHub Actions (by commit SHA) up to date.
+# btc-toolkit has no Python dependencies. This keeps the CI's own pins up to
+# date: the GitHub Actions (by commit SHA) and the CI tools in
+# .github/requirements (by hash).
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -13,5 +14,18 @@ updates:
     # in lockstep.
     groups:
       github-actions:
+        patterns:
+          - "*"
+  # The CI tools (build, signing, lint, coverage, fuzzing) are compiled from
+  # each .in into a hash-pinned .txt with `uv pip compile --generate-hashes`;
+  # Dependabot recompiles them with the same options.
+  - package-ecosystem: uv
+    directory: /.github/requirements
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci
+    groups:
+      ci-tools:
         patterns:
           - "*"
