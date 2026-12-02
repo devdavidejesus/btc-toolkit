@@ -20,7 +20,8 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     outputs:
       publish: ${{ steps.pypi.outputs.publish }}
     steps:
@@ -65,7 +66,8 @@ jobs:
   publish:
     needs: build
     if: needs.build.outputs.publish == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     environment:
       name: pypi
       url: https://pypi.org/project/btc-toolkit/
@@ -80,7 +82,8 @@ jobs:
 
   github-release:
     needs: publish
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: write  # create the GitHub Release
       id-token: write  # keyless Sigstore signing with this workflow's identity

@@ -9,11 +9,18 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # A new push to a pull request cancels its older runs; each push to main gets its own group (run_id),
+  # so it is never cancelled or queued behind another.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   # Job ids and matrix keys are load-bearing: branch protection requires these checks by name —
   # test (3.x), os-compat (<os>, <version>), package, coverage and lint.
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -30,6 +37,7 @@ jobs:
 
   os-compat:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -46,7 +54,8 @@ jobs:
         run: python -m unittest discover -s tests -t . -v
 
   package:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,7 +78,8 @@ jobs:
           python -c "import zipfile, glob, sys; z = zipfile.ZipFile(glob.glob('dist/*.whl')[0]); meta = next(n for n in z.namelist() if n.endswith('/METADATA')); sys.exit('Requires-Dist' in z.read(meta).decode())"
 
   coverage:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,7 +96,8 @@ jobs:
           python -m coverage report
 
   lint:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

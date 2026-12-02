@@ -16,9 +16,16 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # A new push to a pull request cancels its older runs; pushes to main and scheduled runs each get
+  # their own group (run_id), so they are never cancelled or queued behind one another.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   fuzz:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,4 +37,6 @@ jobs:
       - name: Fuzz the parsers for 2 minutes
         env:
           PYTHONPATH: ${{ github.workspace }}  # import the package from source; nothing else installed
-        run: python fuzz/fuzz_parsers.py -max_total_time=120 -print_final_stats=1
+        # -timeout=30 turns an input that hangs a parser into a reported failure with the input in the log;
+        # libFuzzer's default per-input limit (1200 s) is longer than this job's timeout.
+        run: python fuzz/fuzz_parsers.py -max_total_time=120 -timeout=30 -print_final_stats=1
