@@ -6,6 +6,13 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
 
 ## [Unreleased]
 
+## [1.8.4] — 2026-12-03
+
+Fixes from an independent audit of the whole project: commands check more of what the API answers, the wheel can be
+rebuilt byte for byte from its tag, and the release workflow refuses a tag that is not signed. The `--json` output
+keeps its keys and their meaning; an API answer that is missing a field a command needs, or that is about another
+address or block, is now refused (exit code `1`) instead of shown.
+
 ### Added
 - Release: the wheel can be rebuilt byte for byte from its tag with the pinned build tools and a CPython that uses the
   reference zlib; the release build fixes the wheel's file timestamps to the tagged commit's time, and CI checks on
@@ -18,17 +25,17 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
   release, instead of succeeding without one; a run also stops, instead of publishing, when PyPI cannot say whether
   the version exists. The signing tools are installed in a virtual environment of their own, not into the Python of
   the step that creates the release, and the build and signing tools are installed from wheels only; CI checks on
-  every pull request that the signing tools install. Dependabot proposes a new version of an action or CI tool
-  (security updates aside) only once it is a week old.
-- CI: Dependabot also keeps the hash-pinned CI tools in `.github/requirements` up to date. When the fuzzer finds a
-  failure, the input that caused it is kept as an artifact of the run.
-- `SECURITY.md` says which versions receive security fixes.
+  every pull request that the signing tools install.
+- CI: Dependabot also keeps the hash-pinned CI tools in `.github/requirements` up to date, and proposes a new version
+  of an action or CI tool (security updates aside) only once it is a week old. When the fuzzer finds a failure, the
+  input that caused it is kept as an artifact of the run.
+- `SECURITY.md` says which versions receive security fixes, and gives an email address for reports.
 - Docs: `docs/python-api.md` warns that `verify_tx` returning normally does not mean the proof is strong (check
   `work`), says that `detect_address_type` does not validate, names the module of each result type, explains the
   `"custom"` network, and gains a "Stability" section: the functions, types and exceptions it lists follow semantic
-  versioning. The release docs show how to compare a whole sdist with its tag, and the shell completions how to
-  install them in a new home directory. The README mentions the awesome-bitcoin listing, its roadmap no
-  longer lists the cookbook (shipped in 1.8.3), and its demos show 1.8.3.
+  versioning. The release docs show how to compare a whole sdist with its tag, and the zsh and fish completion scripts
+  how to install them when the completions directory does not exist yet. The README mentions the awesome-bitcoin
+  listing, its roadmap no longer lists the cookbook (shipped in 1.8.3), and its demos were re-recorded with 1.8.3.
 - Python API: an unknown `network` raises `ValueError` even after `set_api_base()`, and `"custom"` without
   `set_api_base()` explains that it needs one.
 - CI: the weekly live test also reads a coinbase transaction, an OP_RETURN output without an address and a block by
@@ -51,18 +58,24 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
 - An API response missing a field a command needs, or with a negative amount, size or fee rate, is an API error
   (exit code `1`). Before, a missing field read as 0, so an empty answer showed fee rates of 0 sat/vB or a balance of
   zero. `tx` also refuses a fee that is not the inputs minus the outputs.
-- `block` refuses an answer about another block than the one asked for (another hash, or another height).
+- `tx --inputs --json` shows a coinbase input as the null outpoint, as mempool.space and `decode` do: `"prev_txid"`
+  of 64 zeros and `"prev_vout": 4294967295` (also in `TxInput` from `get_tx(..., inputs=True)`). Before, with a
+  self-hosted Mempool that uses its Electrum or Bitcoin Core backend instead of Esplora (as on Umbrel and Start9), it
+  showed `"prev_txid": ""` and `"prev_vout": 0`, which is what that backend sends for a coinbase input.
+- `block` refuses an answer about a block other than the one asked for (another hash or another height).
 - `opreturn` finds the OP_RETURN outputs, and reads what they carry, from the script bytes instead of the API's
-  `scriptpubkey_type` and `scriptpubkey_asm` labels.
+  `scriptpubkey_type` and `scriptpubkey_asm` labels. In a non-standard script, reading stops at the first opcode that
+  is neither a data push nor a number (`OP_CHECKSIG`, say): pushes after it are no longer included, and if no data
+  comes before it, the bytes from that opcode on are shown as they are.
 - `verify` with your own API and no `-n` (an unknown chain) accepts regtest's proof-of-work limit, so a regtest
   proof is reported as weak work, as documented, instead of failing as a forgery.
 - No traceback when stdout or stderr is closed, when the output cannot be written (a full disk), or for an API URL
   whose host name is not valid (`http://a..b/api` is rejected with exit code `2`). With stderr closed, errors are
   dropped instead of being printed to stdout.
-- An empty `--api-url ""` (an unset shell variable) is an error (exit code `2`) instead of a silent fall back to
+- An empty `--api-url ""` (an unset shell variable) is an error (exit code `2`) instead of a silent fallback to
   mempool.space.
 - `verify` names the block by its hash in its first line, and shows the height, which the API reports, on the line
-  below. `decode --txid` says that the txid does not cover the witness.
+  below. `decode --txid` says, for a segwit transaction, that the txid does not cover the witness.
 
 ### Security
 - API: a redirect is followed only to the same host, and never from https to http; ftp:, file: and data: URLs are
@@ -447,7 +460,8 @@ First stable release: `opreturn`, `balance`, `fees`, `block`, `utxo` — the ori
 - 0.4.0 — block explorer · 0.3.0 — fee estimator · 0.2.0 — balance checker and unified CLI.
 - Phase 1 (untagged) — OP_RETURN reader.
 
-[Unreleased]: https://github.com/devdavidejesus/btc-toolkit/compare/v1.8.3...HEAD
+[Unreleased]: https://github.com/devdavidejesus/btc-toolkit/compare/v1.8.4...HEAD
+[1.8.4]: https://github.com/devdavidejesus/btc-toolkit/compare/v1.8.3...v1.8.4
 [1.8.3]: https://github.com/devdavidejesus/btc-toolkit/compare/v1.8.2...v1.8.3
 [1.8.2]: https://github.com/devdavidejesus/btc-toolkit/compare/v1.8.1...v1.8.2
 [1.8.1]: https://github.com/devdavidejesus/btc-toolkit/compare/v1.8.0...v1.8.1
