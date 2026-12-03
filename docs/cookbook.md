@@ -117,7 +117,7 @@ Which lines of the input file did not work, and why? Errors are JSON too (`{"err
 `select(has("error"))` keeps only them. The
 [exit code](https://github.com/devdavidejesus/btc-toolkit/blob/main/docs/json-schema.md#exit-codes) says what
 kind: `1` for a network or API failure (like a txid that is not found), `2` for invalid input caught locally
-(like `not-a-txid`). In a batch the worst code wins, so `btc-toolkit opreturn --file optxids.txt --json` exits `2`
+(like `not-a-txid`), `130` for a Ctrl+C. In a batch the worst code wins, so `btc-toolkit opreturn --file optxids.txt --json` exits `2`
 here.
 
 ```bash
