@@ -45,17 +45,35 @@ jobs:
           test "v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME does not match version v$v"; exit 1; }
       - name: The tag must have release notes in CHANGELOG.md
         run: python .github/scripts/release_notes.py "$GITHUB_REF_NAME" > /dev/null
-      - name: Skip publishing if this version is already on PyPI (duplicate run for the same tag)
+      # A version already on PyPI is never published from a new run: a new build's sdist would differ from the one
+      # published (only the wheel is reproducible). A duplicate run with nothing left to do succeeds; a run that
+      # would leave the version half-released stops and says how to finish it, from the run that published it.
+      - name: Skip publishing if this version is already released (duplicate run for the same tag)
         id: pypi
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           code=$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/btc-toolkit/${GITHUB_REF_NAME#v}/json")
-          if [ "$code" = 200 ]; then
-            echo "$GITHUB_REF_NAME is already on PyPI: nothing to publish."
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-          else
+          if [ "$code" = 404 ]; then
             echo "publish=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          elif [ "$code" != 200 ]; then
+            echo "::error::PyPI answered HTTP $code for $GITHUB_REF_NAME"
+            exit 1
           fi
-      - run: pip install --require-hashes -r .github/requirements/build.txt
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME")
+          if [ "$code" = 200 ]; then
+            echo "$GITHUB_REF_NAME is already on PyPI and on GitHub: nothing to publish."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          elif [ "$code" = 404 ]; then
+            echo "::error::$GITHUB_REF_NAME is on PyPI but has no GitHub Release yet. Open the run that published it and use \"Re-run failed jobs\": it finishes with the same files."
+            exit 1
+          else
+            echo "::error::GitHub answered HTTP $code for the release $GITHUB_REF_NAME"
+            exit 1
+          fi
+      - run: "pip install --require-hashes --only-binary :all: -r .github/requirements/build.txt"
       - name: Build (the wheel is reproducible from the tag; see docs/releases.md)
         run: SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" python -m build --no-isolation
       - name: Smoke-test the built wheel
@@ -103,9 +121,13 @@ jobs:
         with:
           name: dist
           path: dist/
-      - run: pip install --require-hashes -r .github/requirements/sign.txt
       - name: Sign the distributions with Sigstore
-        run: python -m sigstore sign dist/*
+        # In a virtual environment of its own, so the signing tools are not installed into the Python that runs the
+        # next step, the one that holds the token able to create the release.
+        run: |
+          python -m venv "$RUNNER_TEMP/sign"
+          "$RUNNER_TEMP/sign/bin/pip" install --require-hashes --only-binary :all: -r .github/requirements/sign.txt
+          "$RUNNER_TEMP/sign/bin/python" -m sigstore sign dist/*
       - name: Create the GitHub Release with the signed files
         env:
           GH_TOKEN: ${{ github.token }}

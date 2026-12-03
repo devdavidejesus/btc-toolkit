@@ -63,7 +63,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - run: pip install --require-hashes -r .github/requirements/build.txt
+      - run: "pip install --require-hashes --only-binary :all: -r .github/requirements/build.txt"
       - name: Build as the release does (file timestamps fixed to the commit's time)
         run: SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" python -m build --no-isolation
       - name: Test the wheel as users get it (not the source tree)
@@ -89,6 +89,11 @@ jobs:
       - name: Zero dependencies — the wheel must declare no Requires-Dist
         run: |
           python -c "import zipfile, glob, sys; z = zipfile.ZipFile(glob.glob('dist/*.whl')[0]); meta = next(n for n in z.namelist() if n.endswith('/METADATA')); sys.exit('Requires-Dist' in z.read(meta).decode())"
+      - name: The release's signing tools install as the release installs them (only the release job uses them)
+        run: |
+          python -m venv /tmp/sign
+          /tmp/sign/bin/pip install --require-hashes --only-binary :all: -r .github/requirements/sign.txt
+          /tmp/sign/bin/python -m sigstore --version
 
   coverage:
     runs-on: ubuntu-24.04

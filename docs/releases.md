@@ -35,22 +35,32 @@ PyPI is what's in the repository.
    tool and the build backend (setuptools) pinned by hash and the wheel's file
    timestamps set to the tagged commit's time, so the wheel can be rebuilt byte
    for byte (see "Rebuild" below), and smoke-tests the wheel. Runs for the same
-   tag never overlap, and a run for a version already on PyPI publishes
-   nothing. If a later job fails, use
-   "Re-run failed jobs" (re-running everything would skip publishing). The
-   checks run in the tagged commit's own workflow: they stop an unsigned or
-   mistaken tag, not someone with push access, who could tag a commit whose
-   workflow skips them.
+   tag never overlap. If a later job fails, use "Re-run failed jobs", and soon:
+   it finishes the release with the same files (PyPI accepts a file it already
+   has when the bytes are identical, but takes a missing file only in a
+   release's first 14 days; GitHub allows re-runs for 30 days). A re-run uses
+   the tagged commit's workflow and files, so a failure that repeats on every
+   re-run, and is not an outage or a setting on PyPI or GitHub, needs a new
+   version. Never use "Re-run all jobs" on a run that published to PyPI and
+   then failed: its build job would stop, and the run could no longer be
+   finished. A new run for a version already on PyPI publishes nothing: it
+   succeeds if the GitHub Release exists too and, if not, stops and says to
+   re-run the failed jobs of the run that published it. A run also stops,
+   before building, when PyPI or GitHub answers anything but "found" or "not
+   found". The checks run in the tagged commit's own workflow: they stop an
+   unsigned or mistaken tag, not someone with push access, who could tag a
+   commit whose workflow skips them.
 4. The same workflow publishes to PyPI through **Trusted Publishing**: PyPI
    accepts the upload because GitHub proves, with a short-lived OIDC token,
    which repository and workflow produced it. There is no API token to leak.
 5. Publishing generates **PEP 740 attestations**: a Sigstore signature binding
    each file on PyPI to this repository, workflow and commit. PyPI shows them on
    the release page ("Verified details").
-6. The same workflow signs the files with Sigstore (keyless, with the workflow's own
-   identity) and creates the GitHub Release, with the notes taken from `CHANGELOG.md`
-   and the signed files attached. A tag without a CHANGELOG entry, or with an
-   empty one, fails before anything is published.
+6. The same workflow signs the files with Sigstore (keyless, with the workflow's
+   own identity, in a virtual environment of its own) and creates the GitHub
+   Release, with the notes taken from `CHANGELOG.md` and the signed files
+   attached. A tag without a CHANGELOG entry, or with an empty one, fails before
+   anything is published.
 7. The maintainer then updates the Homebrew formula in
    [`devdavidejesus/homebrew-tap`](https://github.com/devdavidejesus/homebrew-tap)
    through a pull request: the new sdist's PyPI URL and SHA-256 (the formula
