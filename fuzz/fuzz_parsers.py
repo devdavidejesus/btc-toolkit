@@ -152,6 +152,10 @@ def TestOneInput(data: bytes) -> None:
             vtxid = rawtx.decode_tx(rawtx.parse_hex(text), "mainnet").txid
         except ValueError:
             vtxid = TXID
+        # /tx answers must name the txid asked for (#103): give part of the objects that
+        # txid, so the fuzzer still gets past the check into the transaction parsers.
+        if which in (0, 1, 7, 8, 9) and isinstance(data, dict) and fdp.ConsumeBool():
+            data["txid"] = TXID
         if which == 10 and fdp.ConsumeBool():
             text = text if vtxid != TXID else GENESIS_TX
             vtxid, data, proof, header = _consistent_verify(fdp, text)
