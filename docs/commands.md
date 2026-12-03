@@ -244,7 +244,7 @@ Configuration through the environment — for Docker, CI, cron:
 | `NO_COLOR` | Any non-empty value disables colors ([no-color.org](https://no-color.org)) |
 
 Flags always win over environment variables. Exit codes are a contract
-(`0` ok · `1` network/API failure · `2` invalid input) in both text and JSON
+(`0` ok · `1` network/API failure · `2` invalid input · `130` Ctrl+C) in both text and JSON
 mode; in batch mode the worst code wins. Full output schemas and the
 stability policy: [`json-schema.md`](https://github.com/devdavidejesus/btc-toolkit/blob/main/docs/json-schema.md).
 
@@ -270,7 +270,7 @@ requirement.
 - **Bounded waits** — `--timeout` (default 15s) applies to each network operation of each attempt, so with retries a command can wait longer than the timeout.
 - **One API, no detours** — requests go only to the API you chose (or mempool.space). A redirect is followed only to the same host, and never from `https` to `http`; anything else is refused (exit code `1`). Like any Python program, btc-toolkit honours the `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` environment variables (and, on macOS and Windows, the system proxy settings): a proxy you configure sees your queries.
 - **Incomplete answers are errors** — a response missing a field the command needs, with a negative amount, with a fee that is not the inputs minus the outputs (a coinbase pays none), or that says it is about a transaction, address or block other than the one asked for is an API error (exit code `1`), never shown as data.
-- **Exit codes** — `0` success, `1` network/API error (including a `verify` whose checks fail or whose transaction is not confirmed yet), `2` invalid input. Script accordingly.
+- **Exit codes** — `0` success, `1` network/API error (including a `verify` whose checks fail or whose transaction is not confirmed yet), `2` invalid input, `130` Ctrl+C (the process ends by SIGINT on Linux and macOS, so a shell loop stops too; on Windows it exits with `130`). Script accordingly.
 - **Verifiable releases** — since v1.5.0, published from GitHub Actions via PyPI Trusted Publishing, with PEP 740 attestations tying each file to this repo; since v1.6.1, every GitHub Release also carries Sigstore-signed files ([how to verify](https://github.com/devdavidejesus/btc-toolkit/blob/main/docs/releases.md)).
 
 ## How balance is computed

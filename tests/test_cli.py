@@ -459,5 +459,30 @@ class TestOutputStream(unittest.TestCase):
         self.assertEqual((code, err), (1, b""))
 
 
+class TestCliInterrupt(unittest.TestCase):
+    def test_ctrl_c_stops_without_traceback(self):
+        err = io.StringIO()
+        with patch("btc_toolkit.cli._run", side_effect=KeyboardInterrupt), \
+                patch("sys.stderr", err):
+            try:
+                code = cli.run(["fees"])
+            except KeyboardInterrupt:
+                self.fail("KeyboardInterrupt escaped cli.run() instead of stopping the process")
+        self.assertEqual(code, 130)
+        self.assertNotIn("Traceback", err.getvalue())
+
+    @unittest.skipIf(os.name != "posix", "main() ends by SIGINT on POSIX; on Windows it exits with 130")
+    def test_main_ends_by_sigint(self):
+        import signal
+        with patch("btc_toolkit.cli._run", side_effect=KeyboardInterrupt), \
+                patch("sys.stderr", io.StringIO()), \
+                patch("btc_toolkit.cli.os.kill") as kill, \
+                patch("signal.signal"), \
+                patch("sys.exit") as exit_:
+            cli.main()
+        kill.assert_called_once_with(os.getpid(), signal.SIGINT)
+        exit_.assert_called_once_with(130)
+
+
 if __name__ == "__main__":
     unittest.main()
