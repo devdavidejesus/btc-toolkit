@@ -22,7 +22,8 @@ including them is fine.
 2. Make your change, with tests (see below).
 3. Open a pull request against `main`. Every pull request runs the full CI:
    the test suite on Python 3.11–3.15 (Linux) and on macOS and Windows, a test of
-   the built wheel, `ruff`, `mypy --strict`, line and branch coverage (90% floor),
+   the built wheel (which must declare no dependencies), a byte-for-byte rebuild
+   of the wheel, the suite run from the unpacked sdist, `ruff`, `mypy --strict`, line and branch coverage (90% floor),
    the Atheris fuzzer and CodeQL. `main` is protected — a
    pull request can only be merged when all required checks pass.
 4. The maintainer reviews and merges. Releases are cut from `main` by tag and
@@ -81,6 +82,7 @@ btc-toolkit/
 │   └── requirements/     # Hash-pinned CI tools
 ├── docs/
 │   ├── commands.md       # Every command, option and example
+│   ├── cookbook.md       # --json recipes with jq
 │   ├── json-schema.md    # --json output per command + stability policy
 │   ├── python-api.md     # Using the toolkit as a typed Python library
 │   └── releases.md       # How releases are built and verified

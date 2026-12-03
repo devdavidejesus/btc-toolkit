@@ -259,5 +259,20 @@ class TestLowLevelNetworkFailures(unittest.TestCase):
             get_text("/blocks/tip/height")
 
 
+class TestNetworkNames(unittest.TestCase):
+    def tearDown(self) -> None:
+        set_api_base(None)
+
+    def test_an_unknown_network_is_refused_even_with_a_custom_api(self):
+        set_api_base("http://umbrel.local:3006/api")
+        with self.assertRaisesRegex(ValueError, "Unsupported network: bogus"):
+            get_api_base("bogus")
+        self.assertEqual(get_api_base("custom"), "http://umbrel.local:3006/api")
+
+    def test_custom_needs_an_api(self):
+        with self.assertRaisesRegex(ValueError, "call set_api_base"):
+            get_api_base("custom")
+
+
 if __name__ == "__main__":
     unittest.main()

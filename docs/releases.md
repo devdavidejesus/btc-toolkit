@@ -37,7 +37,10 @@ PyPI is what's in the repository.
    for byte (see "Rebuild" below), and smoke-tests the wheel. Runs for the same
    tag never overlap, and a run for a version already on PyPI publishes
    nothing. If a later job fails, use
-   "Re-run failed jobs" (re-running everything would skip publishing).
+   "Re-run failed jobs" (re-running everything would skip publishing). The
+   checks run in the tagged commit's own workflow: they stop an unsigned or
+   mistaken tag, not someone with push access, who could tag a commit whose
+   workflow skips them.
 4. The same workflow publishes to PyPI through **Trusted Publishing**: PyPI
    accepts the upload because GitHub proves, with a short-lived OIDC token,
    which repository and workflow produced it. There is no API token to leak.
@@ -50,9 +53,9 @@ PyPI is what's in the repository.
    empty one, fails before anything is published.
 7. The maintainer then updates the Homebrew formula in
    [`devdavidejesus/homebrew-tap`](https://github.com/devdavidejesus/homebrew-tap)
-   through a pull request: the new sdist's PyPI URL and SHA-256, and the
-   completion files from the new tag. On that pull request the tap's CI builds,
-   installs and tests the formula on macOS and Linux.
+   through a pull request: the new sdist's PyPI URL and SHA-256 (the formula
+   installs the completion files from that sdist). On that pull request the
+   tap's CI builds, installs and tests the formula on macOS and Linux.
 
 A weekly workflow also reads known on-chain facts from mainnet
 ([`live-smoke.yml`](https://github.com/devdavidejesus/btc-toolkit/blob/main/.github/workflows/live-smoke.yml)),
@@ -121,10 +124,20 @@ git -C /tmp/verify/src checkout -q vX.Y.Z
 diff -r /tmp/verify/btc_toolkit-X.Y.Z/btc_toolkit /tmp/verify/src/btc_toolkit && echo "source matches tag"
 ```
 
+That compares the package. To compare the whole sdist (its build files and metadata too), rebuild it from the tag
+with the pinned tools (releases from 1.7.1 on), after the first five lines of "Rebuild" below (from `umask` to `pip install`):
+
+```bash
+/tmp/verify/env/bin/python -m build --sdist --no-isolation
+mkdir /tmp/verify/rebuilt && tar xzf dist/btc_toolkit-X.Y.Z.tar.gz -C /tmp/verify/rebuilt
+diff -r /tmp/verify/rebuilt/btc_toolkit-X.Y.Z /tmp/verify/btc_toolkit-X.Y.Z && echo "sdist matches tag"
+```
+
 **Rebuild** — from 1.8.4 on, the wheel on PyPI can be rebuilt from the tag,
 byte for byte, with the same pinned build tools and a CPython 3.11 or newer
 that uses the reference zlib (the release uses `actions/setup-python` on
-Ubuntu 24.04):
+Ubuntu 24.04; a rebuild on macOS with a Python that uses the system zlib, 1.2.12, gave the
+same bytes too):
 
 ```bash
 umask 022  # the file permissions recorded in the wheel follow the umask
@@ -149,10 +162,14 @@ unzip -q /tmp/verify/pypi/btc_toolkit-X.Y.Z-py3-none-any.whl -d /tmp/verify/b
 diff -r /tmp/verify/a /tmp/verify/b && echo "same files"
 ```
 
-**Dependencies** — there is nothing to resolve:
+**Dependencies** — there is nothing to resolve: the wheel's metadata declares no `Requires-Dist` (CI checks this on
+every pull request):
 
 ```bash
-grep -q '^dependencies' /tmp/verify/src/pyproject.toml && echo "declares dependencies" || echo "no dependencies declared"
+pip download btc-toolkit==X.Y.Z --no-deps --only-binary :all: -d /tmp/verify/wheel
+python3 -c "import glob, zipfile; z = zipfile.ZipFile(glob.glob('/tmp/verify/wheel/*.whl')[0]); \
+m = next(n for n in z.namelist() if n.endswith('/METADATA')); \
+print('declares dependencies' if 'Requires-Dist' in z.read(m).decode() else 'no dependencies declared')"
 ```
 
 PyPI also publishes SHA256 digests for every file on the release page; `pip`

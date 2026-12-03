@@ -101,8 +101,7 @@ Please **do not** open a public issue for security-sensitive reports.
 Report privately through GitHub:
 [**Report a vulnerability**](https://github.com/devdavidejesus/btc-toolkit/security/advisories/new)
 (the report is visible only to you and the maintainer). If you can't use GitHub,
-email the maintainer at the address on the GitHub profile
-([@devdavidejesus](https://github.com/devdavidejesus)).
+email the maintainer at [davidejesus.log@proton.me](mailto:davidejesus.log@proton.me).
 
 You will get an initial response within 14 days — usually much sooner. Fixes
 ship as patch releases, and the release notes identify the fixed issue.

@@ -16,7 +16,7 @@ decoding: P2PKH, P2SH, P2WPKH, P2WSH, P2TR, P2A (pay-to-anchor) or witness_vN.
 from dataclasses import dataclass
 
 from typing import Any
-from .balance import get_balance, AddressBalance  # noqa: F401
+from .balance import get_balance, AddressBalance as AddressBalance  # re-exported
 from .encoding import parse_address
 
 

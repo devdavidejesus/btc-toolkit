@@ -53,7 +53,7 @@ btc-toolkit tx <txid> --inputs --outputs
 btc-toolkit tx <txid> --json
 ```
 
-Addresses in `--inputs`/`--outputs` are computed locally from each output script, not taken from the API. With `--api-url` and no `-n`, the chain is unknown: the API's address is shown if it is a valid address (it is not checked against the script).
+Addresses in `--inputs`/`--outputs` are computed locally from each script, so on a known network they match the script; the scripts themselves come from the API, unchecked. To check them, `decode --txid <txid>` (with the same `-n`) decodes the raw transaction, whose hash must be the txid; for the outputs the inputs spend, do the same with each input's previous txid. With `--api-url` and no `-n`, the chain is unknown: the API's address is shown if it is a valid address (it is not checked against the script).
 
 ## address — aggregated overview
 
