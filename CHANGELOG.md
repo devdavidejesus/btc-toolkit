@@ -14,6 +14,12 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
 ### Changed
 - Release: the workflow refuses a tag that is not signed with the maintainer's SSH key, before anything is built or
   published.
+- Release: a new run for a version already on PyPI but without a GitHub Release stops and says how to finish the
+  release, instead of succeeding without one; a run also stops, instead of publishing, when PyPI cannot say whether
+  the version exists. The signing tools are installed in a virtual environment of their own, not into the Python of
+  the step that creates the release, and the build and signing tools are installed from wheels only; CI checks on
+  every pull request that the signing tools install. Dependabot proposes a new version of an action or CI tool
+  (security updates aside) only once it is a week old.
 - CI: Dependabot also keeps the hash-pinned CI tools in `.github/requirements` up to date. When the fuzzer finds a
   failure, the input that caused it is kept as an artifact of the run.
 - `SECURITY.md` says which versions receive security fixes.
