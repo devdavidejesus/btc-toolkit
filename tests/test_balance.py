@@ -3,6 +3,7 @@
 import unittest
 from unittest.mock import patch
 
+from btc_toolkit.api import MempoolAPIError
 from btc_toolkit.balance import (
     get_balance,
     AddressBalance,
@@ -130,6 +131,43 @@ class TestGetBalance(unittest.TestCase):
         self.assertEqual(bal.unconfirmed_sats, 25_000_000)
         self.assertEqual(bal.total_sats, 125_000_000)
         self.assertEqual(bal.mempool_tx_count, 1)
+
+    @patch("btc_toolkit.balance.get_json")
+    def test_negative_confirmed_balance_is_refused(self, mock_get):
+        # Spent more than it received: an inconsistent answer, not a balance.
+        mock_get.return_value = {
+            "address": "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
+            "chain_stats": {"funded_txo_sum": 100000, "spent_txo_sum": 150000, "tx_count": 2},
+            "mempool_stats": {"funded_txo_sum": 0, "spent_txo_sum": 0, "tx_count": 1},
+        }
+        with self.assertRaises(MempoolAPIError) as ctx:
+            get_balance("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq")
+        self.assertIn("confirmed balance is negative", str(ctx.exception))
+        self.assertIn("try again", str(ctx.exception))
+
+    @patch("btc_toolkit.balance.get_json")
+    def test_negative_total_balance_is_refused(self, mock_get):
+        # Confirmed is fine, but the mempool spends more than the address holds.
+        mock_get.return_value = {
+            "address": "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
+            "chain_stats": {"funded_txo_sum": 100000, "spent_txo_sum": 0, "tx_count": 2},
+            "mempool_stats": {"funded_txo_sum": 0, "spent_txo_sum": 150000, "tx_count": 1},
+        }
+        with self.assertRaises(MempoolAPIError) as ctx:
+            get_balance("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq")
+        self.assertIn("total balance is negative", str(ctx.exception))
+
+    @patch("btc_toolkit.balance.get_json")
+    def test_negative_unconfirmed_with_positive_total_is_accepted(self, mock_get):
+        # A mempool spend of a confirmed output: unconfirmed alone is negative.
+        mock_get.return_value = {
+            "address": "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
+            "chain_stats": {"funded_txo_sum": 100000, "spent_txo_sum": 0, "tx_count": 2},
+            "mempool_stats": {"funded_txo_sum": 0, "spent_txo_sum": 30000, "tx_count": 1},
+        }
+        bal = get_balance("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq")
+        self.assertEqual(bal.unconfirmed_sats, -30_000)
+        self.assertEqual(bal.total_sats, 70_000)
 
     @patch("btc_toolkit.balance.get_json")
     def test_to_dict_structure(self, mock_get):
