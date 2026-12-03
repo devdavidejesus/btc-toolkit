@@ -121,6 +121,11 @@ def get_utxos(
             raise MempoolAPIError(f"Unexpected response from {path}: an entry is not an object")
         status = field_object(item, "status", path)
         confirmed = field_bool(status, "confirmed", path)
+        block_height = field_opt_int(status, "block_height", path)
+        if confirmed and block_height is None:
+            raise MempoolAPIError(f"Unexpected response from {path}: a confirmed UTXO without a block height")
+        if not confirmed and block_height is not None:
+            raise MempoolAPIError(f"Unexpected response from {path}: an unconfirmed UTXO with a block height")
         if confirmed_only and not confirmed:
             continue
         utxos.append(
@@ -129,7 +134,7 @@ def get_utxos(
                 vout=field_int(item, "vout", path),
                 value=field_int(item, "value", path),
                 confirmed=confirmed,
-                block_height=field_opt_int(status, "block_height", path),
+                block_height=block_height,
             )
         )
 

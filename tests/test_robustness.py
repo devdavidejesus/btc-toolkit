@@ -60,7 +60,7 @@ class TestMalformedResponses(unittest.TestCase):
                 self.assert_api_error(lambda: get_tx(TXID))
 
     def test_coinbase_input_with_null_prevout_is_valid(self):
-        data = _with(TX, ("vin", 0), {"is_coinbase": True, "prevout": None, "sequence": 0xFFFFFFFF})
+        data = _with(_with(TX, ("vin", 0), {"is_coinbase": True, "prevout": None, "sequence": 0xFFFFFFFF}), ("fee",), 0)
         with patch("btc_toolkit.tx.fetch_transaction", return_value=data):
             tx = get_tx(TXID)
         self.assertEqual((tx.is_coinbase, tx.total_input), (True, 0))
@@ -359,7 +359,7 @@ class TestInputAndResponseEdgeCases(unittest.TestCase):
             get_balance("1" + "é" * 30)
 
     def test_coinbase_is_never_rbf(self):
-        coinbase = _with(_with(TX, ("vin", 0, "prevout"), None), ("vin", 0, "sequence"), 0)
+        coinbase = _with(_with(_with(TX, ("vin", 0, "prevout"), None), ("vin", 0, "sequence"), 0), ("fee",), 0)
         coinbase["vin"][0]["is_coinbase"] = True
         with patch("btc_toolkit.tx.fetch_transaction", return_value=coinbase):
             tx = get_tx(TXID)

@@ -74,7 +74,7 @@ class TestGetBlock(unittest.TestCase):
     def test_latest(self, mock_text, mock_json):
         # 'latest' resolves tip height, then that height's hash
         mock_text.side_effect = ["840000", GENESIS_HASH]
-        mock_json.return_value = {**GENESIS_RESPONSE, "height": 840000}
+        mock_json.return_value = {**GENESIS_RESPONSE, "height": 840000, "previousblockhash": "11" * 32}
         block = get_block("latest")
         self.assertEqual(block.height, 840000)
         self.assertEqual(mock_text.call_count, 2)

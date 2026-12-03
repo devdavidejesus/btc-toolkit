@@ -78,9 +78,7 @@ Examples below are real outputs from the test suite (synthetic data).
 ```
 
 `status` is `"confirmed"` or `"unconfirmed"`. For an unconfirmed transaction,
-`block_height`, `block_time` and `block_time_utc` are `null` (`block_time` and
-`block_time_utc` are also `null` for a confirmed transaction when the API leaves
-the block time out).
+`block_height`, `block_time` and `block_time_utc` are `null`.
 
 With `--inputs` and/or `--outputs`, an `inputs` and/or `outputs` array is added.
 Addresses are computed locally from each output script (on a custom API without
@@ -185,7 +183,8 @@ nothing.
 ```
 
 `unconfirmed.sats` and `unconfirmed.btc` (e.g. `"-0.00010000"`) can be negative
-when mempool spends exceed mempool receipts.
+when mempool spends exceed mempool receipts; `confirmed` and `total` are never
+negative (an answer that would make them negative is refused).
 
 ### `balance <address> --json`
 
@@ -213,7 +212,8 @@ when mempool spends exceed mempool receipts.
 ```
 
 As in `address`, `unconfirmed.sats` and `unconfirmed.btc` (e.g. `"-0.00010000"`)
-can be negative when mempool spends exceed mempool receipts.
+can be negative when mempool spends exceed mempool receipts; `confirmed` and
+`total` are never negative.
 
 ### `fees --json`
 
@@ -285,8 +285,7 @@ can be negative when mempool spends exceed mempool receipts.
 }
 ```
 
-`utxos[].block_height` is `null` for an unconfirmed UTXO (or when the API omits
-the height).
+`utxos[].block_height` is `null` for an unconfirmed UTXO.
 
 ### `validate <address> --json`
 

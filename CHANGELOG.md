@@ -7,8 +7,22 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
 ## [Unreleased]
 
 ### Fixed
+- `balance` and `address` refuse an API answer whose confirmed or total balance is negative (exit code `1`, with a
+  message to try again) instead of showing a negative balance. A negative unconfirmed amount with a total of zero or
+  more is still accepted. Contributed by @omarelshamy25x (#111).
+- An API answer that leaves out an input's `sequence`, a block's `previousblockhash` (only the genesis block has
+  none), or the block time of a confirmed transaction or the block height of a confirmed UTXO is an API error (exit
+  code `1`), as other missing fields already were. Before, a missing `sequence` read as final, hiding a
+  replace-by-fee signal; a block without its previous hash was shown as the genesis block; and the others were shown
+  as null. An unconfirmed transaction that comes with a block height or time, or an unconfirmed UTXO that comes with
+  a block height, is refused too. `tx` also refuses a coinbase transaction whose fee is not zero or that has more
+  than one input, and an input other than the first marked as a coinbase.
 
-- `balance` and `address` refuse an API answer whose confirmed or total balance is negative (exit code `1`, with a message to try again) instead of showing a negative balance. A negative unconfirmed amount with a positive total is still accepted.
+### Changed
+- Docs: `docs/json-schema.md` says which keys can be `null`, the values of `status`, and that an unconfirmed amount can
+  be negative (contributed by @iyazici00, #110), and that a confirmed or total amount never is.
+- Docs: the README says which API answers are refused, how releases are built and how to check one, and links the
+  good first issues.
 
 ## [1.8.4] — 2026-12-03
 

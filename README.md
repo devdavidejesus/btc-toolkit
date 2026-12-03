@@ -68,11 +68,15 @@ Every command, option and example: [**command reference**](https://github.com/de
   the API's "confirmed" on faith.
 - **Reported by the API:** the other commands show what a Mempool API says — mempool.space by default, or
   [your own instance](https://github.com/devdavidejesus/btc-toolkit/blob/main/docs/commands.md#use-your-own-mempool-instance) on your own node with `--api-url`, so no
-  third party sees your queries.
+  third party sees your queries. An answer that says it is about an address, block or transaction other than the one
+  asked for, lacks a field the command needs, or gives a fee that is not the inputs minus the outputs (a coinbase pays
+  none) is refused, never shown as data.
 
 No command validates blocks or follows the most-work chain; for that, run [Bitcoin Core](https://bitcoincore.org).
 What each command computes and what it trusts: [command reference](https://github.com/devdavidejesus/btc-toolkit/blob/main/docs/commands.md#what-each-command-verifies);
 threat model: [`SECURITY.md`](https://github.com/devdavidejesus/btc-toolkit/blob/main/SECURITY.md).
+Releases are built by CI from a signed tag and signed with Sigstore, and from 1.8.4 on, the wheel can be rebuilt from
+its tag byte for byte: [how to check a release](https://github.com/devdavidejesus/btc-toolkit/blob/main/docs/releases.md#how-to-verify-a-package-yourself).
 
 ## verify — check a transaction is in a block
 
@@ -127,6 +131,7 @@ btc-toolkit is free, MIT-licensed and has no sponsor. If it's useful to you, you
 ## Contributing
 
 Bug reports, ideas and pull requests are welcome: [issues](https://github.com/devdavidejesus/btc-toolkit/issues) ·
+[good first issues](https://github.com/devdavidejesus/btc-toolkit/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) ·
 [`CONTRIBUTING.md`](https://github.com/devdavidejesus/btc-toolkit/blob/main/CONTRIBUTING.md) (stdlib only, tests with every change, claims verifiable on-chain).
 
 ---

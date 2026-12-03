@@ -107,6 +107,7 @@ class TestTxDetails(unittest.TestCase):
     def test_coinbase_input_detail(self):
         tx = _tx()
         tx["vin"] = [{"txid": "00" * 32, "vout": 0xFFFFFFFF, "is_coinbase": True, "prevout": None, "sequence": 0}]
+        tx["fee"] = 0
         with patch("btc_toolkit.tx.fetch_transaction", return_value=tx):
             i = get_tx(TXID, inputs=True).inputs[0]
             code, out, _ = _run(["tx", TXID, "--inputs"])
