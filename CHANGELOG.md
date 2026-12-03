@@ -6,6 +6,10 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
 
 ## [Unreleased]
 
+### Fixed
+
+- `balance` and `address` refuse an API answer whose confirmed or total balance is negative (exit code `1`, with a message to try again) instead of showing a negative balance. A negative unconfirmed amount with a positive total is still accepted.
+
 ## [1.8.4] — 2026-12-03
 
 Fixes from an independent audit of the whole project: commands check more of what the API answers, the wheel can be
