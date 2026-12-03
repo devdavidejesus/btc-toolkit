@@ -7,6 +7,9 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
 ## [Unreleased]
 
 ### Fixed
+- Pressing Ctrl+C stops btc-toolkit without a Python traceback. The process still ends by SIGINT on Linux and macOS,
+  so the shell reports exit code `130` and a shell loop stops; on Windows it exits with `130`. Output a batch already
+  printed is kept.
 - `balance` and `address` refuse an API answer whose confirmed or total balance is negative (exit code `1`, with a
   message to try again) instead of showing a negative balance. A negative unconfirmed amount with a total of zero or
   more is still accepted. Contributed by @omarelshamy25x (#111).
