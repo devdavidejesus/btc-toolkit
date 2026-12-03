@@ -77,11 +77,19 @@ Examples below are real outputs from the test suite (synthetic data).
 }
 ```
 
+`status` is `"confirmed"` or `"unconfirmed"`. For an unconfirmed transaction,
+`block_height`, `block_time` and `block_time_utc` are `null` (`block_time` and
+`block_time_utc` are also `null` for a confirmed transaction when the API leaves
+the block time out).
+
 With `--inputs` and/or `--outputs`, an `inputs` and/or `outputs` array is added.
-Addresses are computed locally from each output script (on a custom API, the
-API's address is used only if it is a valid address). `spent` comes from the
-`/tx/:txid/outspends` endpoint; a self-hosted Mempool without a spender index
-reports `"spent": true` with `spending_txid` and `spending_vin` as `null`.
+Addresses are computed locally from each output script (on a custom API without
+`-n`, the API's address is used only if it is valid, and `address` is `null`
+otherwise); an input's or output's `address` is also `null` for a coinbase input
+or a script without an address. `spent` comes from the `/tx/:txid/outspends`
+endpoint; `spending_txid` and `spending_vin` are `null` for an unspent output,
+and a self-hosted Mempool without a spender index also reports `"spent": true`
+with both fields as `null`.
 
 ```json
 {
@@ -176,6 +184,9 @@ nothing.
 }
 ```
 
+`unconfirmed.sats` and `unconfirmed.btc` (e.g. `"-0.00010000"`) can be negative
+when mempool spends exceed mempool receipts.
+
 ### `balance <address> --json`
 
 ```json
@@ -200,6 +211,9 @@ nothing.
   "spent_sats": 0
 }
 ```
+
+As in `address`, `unconfirmed.sats` and `unconfirmed.btc` (e.g. `"-0.00010000"`)
+can be negative when mempool spends exceed mempool receipts.
 
 ### `fees --json`
 
@@ -270,6 +284,9 @@ nothing.
   ]
 }
 ```
+
+`utxos[].block_height` is `null` for an unconfirmed UTXO (or when the API omits
+the height).
 
 ### `validate <address> --json`
 
