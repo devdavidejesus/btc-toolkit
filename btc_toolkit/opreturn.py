@@ -8,7 +8,7 @@ human-readable messages from its OP_RETURN outputs.
 from dataclasses import dataclass
 
 from typing import Any
-from .api import get_json, as_object, field_objects, field_str, NotFoundError, MempoolAPIError
+from .api import get_json, as_object, field_bool, field_objects, field_str, NotFoundError, MempoolAPIError
 
 # OP_RETURN opcode
 OP_RETURN_HEX = "6a"
@@ -46,10 +46,10 @@ _RUNESTONE = "6a5d"  # OP_RETURN OP_13: a Runes "Runestone"
 _WITNESS_COMMITMENT = "6a24aa21a9ed"  # BIP 141: the coinbase output committing to the block's witnesses
 
 
-def _protocol(script_hex: str, asm: str, payload: bytes, coinbase: bool) -> str | None:
+def _protocol(script_hex: str, payload: bytes, coinbase: bool) -> str | None:
     """Name the protocol an OP_RETURN belongs to by its marker (a prefix). Only tags; decodes nothing."""
     script_hex = script_hex.lower()
-    if script_hex.startswith(_RUNESTONE) or asm.startswith("OP_RETURN OP_PUSHNUM_13"):
+    if script_hex.startswith(_RUNESTONE):
         return "runes"
     if coinbase and script_hex.startswith(_WITNESS_COMMITMENT):
         return "witness_commitment"
@@ -109,30 +109,6 @@ def _decode_hex_to_text(hex_data: str) -> str | None:
         return None
 
 
-def _parse_scriptpubkey_asm(asm: str) -> str | None:
-    """
-    Extract the data payload from an OP_RETURN scriptPubKey ASM string.
-
-    Mempool.space returns ASM like "OP_RETURN OP_PUSHBYTES_N <hex>"
-    or just "OP_RETURN <hex>".
-    """
-    parts = asm.split()
-    if not parts or parts[0] != "OP_RETURN":
-        return None
-
-    hex_parts = []
-    for part in parts[1:]:
-        if part.startswith("OP_"):
-            continue
-        try:
-            bytes.fromhex(part)
-            hex_parts.append(part)
-        except ValueError:
-            continue
-
-    return "".join(hex_parts) if hex_parts else None
-
-
 def _extract_pushdata(script_after_opreturn: str) -> str | None:
     """
     Extract pushed data from script bytes following OP_RETURN.
@@ -187,36 +163,28 @@ def decode_op_return(txid: str, network: str = "mainnet") -> list[OPReturnData]:
     """
     Fetch a transaction and decode all its OP_RETURN outputs.
 
+    Which outputs are OP_RETURN, and what they carry, is read from each output's script bytes
+    (``scriptpubkey``), not from the API's own labels (``scriptpubkey_type``, ``scriptpubkey_asm``).
+
     Returns a list of OPReturnData, one per OP_RETURN output — including an
     OP_RETURN that carries no data (raw_hex "", size 0), such as a bare
     OP_RETURN or a Runestone marker with nothing after it.
     """
     txid = _validate_txid(txid)  # results carry the normalized (lowercase) txid
     tx_data = fetch_transaction(txid, network)
-    vin = tx_data.get("vin")
-    coinbase = isinstance(vin, list) and bool(vin) and isinstance(vin[0], dict) and vin[0].get("is_coinbase") is True
+    vin = field_objects(tx_data, "vin", "/tx")
+    coinbase = bool(vin) and field_bool(vin[0], "is_coinbase", "/tx")
     results = []
 
     for i, vout in enumerate(field_objects(tx_data, "vout", "/tx")):
-        if field_str(vout, "scriptpubkey_type", "/tx") != "op_return":
+        script_hex = field_str(vout, "scriptpubkey", "/tx").lower()
+        if not _is_hex(script_hex):
+            raise MempoolAPIError(f"Unexpected response from /tx: output {i} has a malformed scriptpubkey")
+        if not script_hex.startswith(OP_RETURN_HEX):
             continue
 
-        asm = field_str(vout, "scriptpubkey_asm", "/tx")
-        hex_data = _parse_scriptpubkey_asm(asm)
-
-        if not hex_data:
-            raw_script = vout.get("scriptpubkey", "")
-            if raw_script == "" and asm.strip() == "OP_RETURN":
-                hex_data = ""  # a bare OP_RETURN, and the API left out the raw script
-            elif not isinstance(raw_script, str) or not _is_hex(raw_script) \
-                    or not raw_script.lower().startswith(OP_RETURN_HEX):
-                raise MempoolAPIError(f"Unexpected response from /tx: output {i} has a malformed scriptpubkey")
-            else:
-                hex_data = _extract_pushdata(raw_script[2:].lower()) or ""
-
+        hex_data = _extract_pushdata(script_hex[2:]) or ""
         raw_bytes = bytes.fromhex(hex_data)
-        raw_script = vout.get("scriptpubkey", "")
-        script_hex = raw_script if isinstance(raw_script, str) and _is_hex(raw_script) else ""
         results.append(
             OPReturnData(
                 txid=txid,
@@ -225,7 +193,7 @@ def decode_op_return(txid: str, network: str = "mainnet") -> list[OPReturnData]:
                 decoded_text=_decode_hex_to_text(hex_data),
                 raw_bytes=raw_bytes,
                 size=len(raw_bytes),
-                protocol=_protocol(script_hex, asm.strip(), raw_bytes, coinbase),
+                protocol=_protocol(script_hex, raw_bytes, coinbase),
             )
         )
 

@@ -176,9 +176,11 @@ def _inputs(vin: list[dict[str, Any]], network: str, path: str) -> list[TxInput]
         script = b"" if coinbase else _script(prevout, path)
         out.append(TxInput(
             index=n,
-            prev_txid=field_hash(i, "txid", path),
-            prev_vout=field_int(i, "vout", path),
-            value=field_int(prevout, "value", path),
+            # A coinbase spends nothing: show the consensus null outpoint, whatever the API sends there (the
+            # mempool backend sends "txid": "" and "vout": 0).
+            prev_txid="0" * 64 if coinbase else field_hash(i, "txid", path),
+            prev_vout=0xFFFFFFFF if coinbase else field_int(i, "vout", path),
+            value=0 if coinbase else field_int(prevout, "value", path),
             address=None if coinbase else _address(prevout, script, network, path),
             script_type="coinbase" if coinbase else script_type(script),
             sequence=field_int(i, "sequence", path, default=0xFFFFFFFF),
@@ -240,13 +242,17 @@ def get_tx(txid: str, network: str = "mainnet", inputs: bool = False, outputs: b
         prevout = i.get("prevout") or {}  # null for a coinbase input
         if not isinstance(prevout, dict):
             raise MempoolAPIError(f"Unexpected response from {path}: 'prevout' is not an object")
+        if field_bool(i, "is_coinbase", path):
+            continue  # a coinbase input spends nothing, and cannot be replaced (BIP 125 covers spends only)
         total_input += field_int(prevout, "value", path)
-        # A coinbase input cannot be replaced, whatever its sequence (BIP 125 covers spends only).
-        if not field_bool(i, "is_coinbase", path) \
-                and field_int(i, "sequence", path, default=0xFFFFFFFF) < _RBF_SEQUENCE_THRESHOLD:
+        if field_int(i, "sequence", path, default=0xFFFFFFFF) < _RBF_SEQUENCE_THRESHOLD:
             is_rbf = True
 
     total_output = sum(field_int(o, "value", path) for o in vout)
+    fee = field_int(data, "fee", path)
+    if not is_coinbase and fee != total_input - total_output:
+        raise MempoolAPIError(f"Unexpected response from {path}: the fee ({fee:,} sats) is not the inputs minus the "
+                              f"outputs ({total_input - total_output:,} sats)")
 
     confirmed = field_bool(status, "confirmed", path)
     block_height = field_opt_int(status, "block_height", path)
@@ -256,11 +262,11 @@ def get_tx(txid: str, network: str = "mainnet", inputs: bool = False, outputs: b
     tx_id = field_hash(data, "txid", path, default=txid.strip().lower())
     return TxInfo(
         txid=tx_id,
-        version=field_int(data, "version", path),
+        version=field_int(data, "version", path, negative=True),
         locktime=field_int(data, "locktime", path),
         size=field_int(data, "size", path),
         weight=field_int(data, "weight", path),
-        fee=field_int(data, "fee", path),
+        fee=fee,
         confirmed=confirmed,
         block_height=block_height,
         block_time=field_opt_timestamp(status, "block_time", path),

@@ -14,6 +14,7 @@ CRAIG_TX = "f4ac7abcb689df30ec5e8d829733622f389ca91367c47b319bc582e653cd8cab"
 LIQUID_FIRST_MSG = "c103de95817b43f2df635ec6f35ff126ca26a7c6d20570c4b01866b2b3e69a19"
 DONATION = "bc1qulq8xfcmgxxumjx3yndkfktqgw2exh0rym45sn"
 INSCRIPTION_0_TX = "6fb976ab49dcec017f1e201e84395983204ae1a7c2abf7ced0a85d692e442799"  # ord inscription 0
+BLOCK_1_COINBASE = "0e3e2357e806b6cdb1f70b54c3a3a17b6714ee1f0e68bebb44a74b1efd512098"
 
 failures = []
 
@@ -100,6 +101,25 @@ def tx_outputs():
     check("tx --inputs --outputs lists every input and output with its spent state", ok, str(d))
 
 
+def tx_coinbase():
+    # A coinbase: its input spends nothing (prevout null) and it pays no fee. Every field must still read.
+    code, d = run("tx", BLOCK_1_COINBASE, "--inputs", "--outputs", "--json")
+    ok = code == 0 and d["is_coinbase"] is True and d["fee_sats"] == 0 and d["inputs"][0]["script_type"] == "coinbase"
+    check("tx reads the block 1 coinbase (no input value, no fee)", ok, str(d))
+
+
+def tx_op_return_output():
+    # An OP_RETURN output has no address: the API leaves scriptpubkey_address out.
+    code, d = run("tx", CRAIG_TX, "--outputs", "--json")
+    ok = code == 0 and any(o["script_type"] == "OP_RETURN" and o["address"] is None for o in d["outputs"])
+    check("tx --outputs shows an OP_RETURN output without an address", ok, str(d))
+
+
+def block_by_height():
+    code, d = run("block", "840000", "--json")
+    check("block 840000 (the fourth halving) is at height 840,000", code == 0 and d["height"] == 840000, str(d))
+
+
 def inscription_zero():
     code, d = run("inscription", INSCRIPTION_0_TX, "--json")
     ok = code == 0 and d["inscription_count"] >= 1 and d["inscriptions"][0]["content_type"] == "image/png"
@@ -124,7 +144,8 @@ if __name__ == "__main__":
         ("address", address_satoshi), ("balance", balance_satoshi), ("utxo", utxo_small),
         ("fees", fees_live), ("signet", signet_tip), ("not-found", not_found_contract),
         ("verify", verify_liquid), ("decode", decode_liquid), ("tx-details", tx_outputs),
-        ("inscription", inscription_zero), ("validate", validate_offline),
+        ("inscription", inscription_zero), ("validate", validate_offline), ("coinbase", tx_coinbase),
+        ("op-return-output", tx_op_return_output), ("block-height", block_by_height),
     ]
     for name, fn in checks:
         safe(name, fn)

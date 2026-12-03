@@ -12,7 +12,7 @@ BTC conversion provided for display.
 from dataclasses import dataclass
 
 from typing import Any
-from .api import get_json, as_object, field_int, field_object, field_str, NotFoundError
+from .api import get_json, as_object, field_int, field_object, field_str, MempoolAPIError, NotFoundError
 from .encoding import parse_address
 
 SATS_PER_BTC = 100_000_000
@@ -121,6 +121,9 @@ def get_balance(address: str, network: str = "mainnet") -> AddressBalance:
         raise AddressNotFoundError(f"Address not found: {address}") from e
 
     path = "/address"
+    claimed = field_str(data, "address", path, default=address)
+    if claimed != address:
+        raise MempoolAPIError("Unexpected response from /address: it describes a different address")
     chain = field_object(data, "chain_stats", path)
     mempool = field_object(data, "mempool_stats", path)
     funded = field_int(chain, "funded_txo_sum", path)
@@ -128,7 +131,7 @@ def get_balance(address: str, network: str = "mainnet") -> AddressBalance:
     unconfirmed = field_int(mempool, "funded_txo_sum", path) - field_int(mempool, "spent_txo_sum", path)
 
     return AddressBalance(
-        address=field_str(data, "address", path, default=address),
+        address=address,
         confirmed_sats=funded - spent,
         unconfirmed_sats=unconfirmed,
         confirmed_tx_count=field_int(chain, "tx_count", path),

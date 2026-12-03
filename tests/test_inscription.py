@@ -90,7 +90,8 @@ class TestEnvelopes(unittest.TestCase):
             with self.subTest(script=script.hex()):
                 self.assertEqual(self.find(tx_with(script)), [])
         self.assertEqual(self.find({"vin": [{"is_coinbase": True}]}), [])
-        self.assertEqual(self.find({"vin": [{"witness": ["00" * 64]}]}), [])  # key-path spend: no script
+        key_path_spend = {"vin": [{"is_coinbase": False, "witness": ["00" * 64]}]}  # no script in the witness
+        self.assertEqual(self.find(key_path_spend), [])
 
     def test_unclosed_envelope_is_not_an_inscription(self):
         # As in ord: no OP_ENDIF, no inscription — and it takes no number.
@@ -128,7 +129,7 @@ class TestEnvelopes(unittest.TestCase):
         self.assertEqual((e.content_type, len(e.body)), ("text/plain", 300))
 
     def test_bad_witness_is_an_api_error(self):
-        for vin in ({"witness": "nope"}, {"witness": ["zz"]}):
+        for vin in ({"is_coinbase": False, "witness": "nope"}, {"is_coinbase": False, "witness": ["zz"]}):
             with self.subTest(vin=vin), self.assertRaises(MempoolAPIError):
                 self.find({"vin": [vin]})
 

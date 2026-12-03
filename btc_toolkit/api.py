@@ -109,6 +109,17 @@ def _check_api_url(url: str) -> None:
         raise ValueError(f"invalid API URL {url!r}: user names, passwords and backslashes are not supported")
     if parts.query or parts.fragment or url.endswith(("?", "#")):
         raise ValueError(f"invalid API URL {url!r}: give the API root only, without ?query or #fragment")
+    if not _valid_hostname(parts.hostname):
+        raise ValueError(f"invalid API URL {url!r}: {parts.hostname!r} is not a valid host name")
+
+
+def _valid_hostname(host: str) -> bool:
+    """A name or IP literal the resolver accepts (no empty labels, none longer than 63 characters)."""
+    try:
+        host.encode("idna")
+    except UnicodeError:
+        return False
+    return True
 
 
 def custom_api_in_use() -> bool:
@@ -202,7 +213,43 @@ class _HTTPSHandler(urllib.request.HTTPSHandler):
         return self.do_open(_WatchedHTTPSConnection, req, context=getattr(self, "_context", None))
 
 
-_OPENER = urllib.request.build_opener(_HTTPHandler(), _HTTPSHandler())
+class _SameHostRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """
+    Follow a redirect only to the same host, over http(s), and never from https down to http. The API the user
+    chose (or mempool.space) answers every request; a redirect elsewhere is refused instead of followed.
+    """
+
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
+        old, new = urlsplit(req.full_url), urlsplit(newurl)  # urllib has already parsed newurl: it is well-formed
+        if new.scheme not in ("http", "https") or (old.scheme, new.scheme) == ("https", "http") \
+                or (new.hostname or "").lower() != (old.hostname or "").lower():
+            raise MempoolAPIError(f"the API redirected to another location ({_safe_location(newurl)}): refused")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    def http_error_302(self, req: Any, fp: Any, code: int, msg: str, headers: Any) -> Any:
+        try:
+            return super().http_error_302(req, fp, code, msg, headers)
+        except ValueError as e:  # urllib parses the Location header before redirect_request sees it
+            raise MempoolAPIError(f"the API redirected to a malformed location: {e}") from None
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
+
+def _safe_location(url: str) -> str:
+    """A redirect target fit for an error message: printable ASCII, at most 100 characters."""
+    shown = "".join(ch if ch.isascii() and ch.isprintable() else "?" for ch in url)
+    return shown if len(shown) <= 100 else shown[:97] + "..."
+
+
+# The handlers urllib.request.build_opener() would install, minus ftp:, file: and data: URLs.
+# Proxies from the environment (HTTPS_PROXY, HTTP_PROXY; NO_PROXY is still honoured) for http(s) only: an ftp_proxy
+# or file_proxy variable would otherwise add an ftp: or file: handler.
+_PROXIES = {scheme: url for scheme, url in urllib.request.getproxies().items() if scheme in ("http", "https")}
+_OPENER = urllib.request.OpenerDirector()
+for _handler in (urllib.request.ProxyHandler(_PROXIES), urllib.request.UnknownHandler(), _HTTPHandler(),
+                 _HTTPSHandler(), urllib.request.HTTPDefaultErrorHandler(), _SameHostRedirectHandler(),
+                 urllib.request.HTTPErrorProcessor()):
+    _OPENER.add_handler(_handler)
 
 
 def _urlopen(req: Any, timeout: float) -> Any:
@@ -243,6 +290,9 @@ def _fetch(path: str, network: str) -> bytes:
                 time.sleep(_BACKOFF_BASE * (2 ** attempt))
                 continue
             raise MempoolAPIError(f"API error {e.code}: {e.reason}") from e
+        except UnicodeError as e:  # the resolver rejected the host name (empty label, label over 63 characters)
+            where = f"{_safe_location(url)} or a proxy setting"
+            raise MempoolAPIError(f"Connection error: invalid host name (in {where})") from e
         except urllib.error.URLError as e:
             if not last_attempt:
                 time.sleep(_BACKOFF_BASE * (2 ** attempt))
@@ -275,6 +325,9 @@ def _read_bounded(resp: Any) -> bytes:
         if time.monotonic() > deadline:
             raise MempoolAPIError(f"response not received within {2 * _TIMEOUT:g} seconds")
         chunks.append(chunk)
+    left = getattr(resp, "length", None)  # http.client counts down the announced Content-Length (None if absent)
+    if isinstance(left, int) and left > 0:  # the server closed the connection before sending all of it
+        raise http.client.IncompleteRead(b"".join(chunks), left)
     return b"".join(chunks)
 
 
@@ -331,7 +384,12 @@ def as_array(data: Any, path: str) -> list[Any]:
 # The API is untrusted input. Every field a module reads goes through one of
 # these, so a wrong type anywhere in a response (null, a string instead of a
 # number, a list of strings instead of objects) is a clean MempoolAPIError —
-# exit code 1 — instead of a traceback. A missing field takes the default.
+# exit code 1 — instead of a traceback. A field is required: a missing one is
+# a MempoolAPIError too, never a silent 0 or "" (an empty or incompatible
+# response must not look like real data). Only fields the API may leave out
+# take a default, passed explicitly by the caller. Integers and numbers must not
+# be negative (amounts, sizes, counts, heights, fee rates), unless the caller
+# passes negative=True (a transaction or block version is a signed integer).
 
 # Every integer in a Bitcoin API response (satoshis, sizes, heights, counts)
 # fits in 64 bits; anything larger is garbage and would overflow float math.
@@ -342,54 +400,76 @@ def _unexpected(path: str, key: str, expected: str) -> MempoolAPIError:
     return MempoolAPIError(f"Unexpected response from {path}: '{key}' is not {expected}")
 
 
+class _Required:
+    """The default of a field that has none: reading it when it is missing is an error."""
+
+    def __repr__(self) -> str:
+        return "REQUIRED"
+
+
+REQUIRED: Any = _Required()
+
+
+def _get(obj: dict[str, Any], key: str, path: str, default: Any) -> Any:
+    if key in obj:
+        return obj[key]
+    if default is REQUIRED:
+        raise MempoolAPIError(f"Unexpected response from {path}: '{key}' is missing")
+    return default
+
+
+def _check_int(value: Any, key: str, path: str, negative: bool) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or abs(value) >= _INT_LIMIT:
+        raise _unexpected(path, key, "an integer")
+    if value < 0 and not negative:
+        raise _unexpected(path, key, "a non-negative integer")
+    return value
+
+
 def field_object(obj: dict[str, Any], key: str, path: str) -> dict[str, Any]:
-    value = obj.get(key, {})
+    value = _get(obj, key, path, REQUIRED)
     if not isinstance(value, dict):
         raise _unexpected(path, key, "an object")
     return value
 
 
 def field_objects(obj: dict[str, Any], key: str, path: str) -> list[dict[str, Any]]:
-    value = obj.get(key, [])
+    value = _get(obj, key, path, REQUIRED)
     if not isinstance(value, list) or not all(isinstance(v, dict) for v in value):
         raise _unexpected(path, key, "a list of objects")
     return value
 
 
-def field_int(obj: dict[str, Any], key: str, path: str, default: int = 0) -> int:
-    value = obj.get(key, default)
-    if isinstance(value, bool) or not isinstance(value, int) or abs(value) >= _INT_LIMIT:
-        raise _unexpected(path, key, "an integer")
-    return value
+def field_int(obj: dict[str, Any], key: str, path: str, default: int = REQUIRED, *, negative: bool = False) -> int:
+    return _check_int(_get(obj, key, path, default), key, path, negative)
 
 
 def field_opt_int(obj: dict[str, Any], key: str, path: str) -> int | None:
+    """Like field_int, but null or missing is None (e.g. the block height of an unconfirmed transaction)."""
     value = obj.get(key)
-    if value is None:
-        return None
-    if isinstance(value, bool) or not isinstance(value, int) or abs(value) >= _INT_LIMIT:
-        raise _unexpected(path, key, "an integer")
-    return value
+    return None if value is None else _check_int(value, key, path, False)
 
 
-def field_number(obj: dict[str, Any], key: str, path: str, default: float = 0) -> float:
-    value = obj.get(key, default)
+def field_number(obj: dict[str, Any], key: str, path: str, default: float = REQUIRED) -> float:
+    value = _get(obj, key, path, default)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise _unexpected(path, key, "a number")
     if isinstance(value, int) and abs(value) >= _INT_LIMIT or isinstance(value, float) and not math.isfinite(value):
         raise _unexpected(path, key, "a number")
+    if value < 0:
+        raise _unexpected(path, key, "a non-negative number")
     return value
 
 
-def field_bool(obj: dict[str, Any], key: str, path: str, default: bool = False) -> bool:
-    value = obj.get(key, default)
+def field_bool(obj: dict[str, Any], key: str, path: str, default: bool = REQUIRED) -> bool:
+    value = _get(obj, key, path, default)
     if not isinstance(value, bool):
         raise _unexpected(path, key, "a boolean")
     return value
 
 
-def field_str(obj: dict[str, Any], key: str, path: str, default: str = "") -> str:
-    value = obj.get(key, default)
+def field_str(obj: dict[str, Any], key: str, path: str, default: str = REQUIRED) -> str:
+    value = _get(obj, key, path, default)
     if not isinstance(value, str):
         raise _unexpected(path, key, "a string")
     return value
@@ -407,13 +487,14 @@ def _is_hash(value: str) -> bool:
     return len(value) == 64 and all(ch in "0123456789abcdefABCDEF" for ch in value)
 
 
-def field_hash(obj: dict[str, Any], key: str, path: str, default: str = "") -> str:
+def field_hash(obj: dict[str, Any], key: str, path: str, default: str = REQUIRED) -> str:
     """
     A 64-hex-digit hash (block hash, txid, merkle root), lowercased.
 
     Hashes are printed to the terminal, so anything else — including escape
-    sequences from a hostile or broken API — is rejected. A missing field (or
-    one equal to the default) takes the default.
+    sequences from a hostile or broken API — is rejected. A missing field is an
+    error unless the caller gives a default; a value equal to the default is
+    returned as it is.
     """
     value = field_str(obj, key, path, default)
     if value == default:

@@ -24,7 +24,7 @@ TX_DATA = {
     "vout": [{"value": 1000, "scriptpubkey": "6a22" + "00" * 34,
               "scriptpubkey_type": "op_return",
               "scriptpubkey_asm": "OP_RETURN OP_PUSHBYTES_34 " + "00" * 34},
-             {"value": 1000, "scriptpubkey_type": "p2pkh"}],
+             {"value": 1000, "scriptpubkey": "76a914" + "00" * 20 + "88ac", "scriptpubkey_type": "p2pkh"}],
     "status": {"confirmed": True, "block_height": 777954,
                "block_hash": "b" * 64, "block_time": 1677156410},
 }
@@ -38,7 +38,8 @@ FEES_DATA = {"fastestFee": 2, "halfHourFee": 2, "hourFee": 1,
 MEMPOOL_DATA = {"count": 10, "vsize": 4000, "total_fee": 5000}
 BLOCK_DATA = {
     "id": "0" * 64, "height": 0, "timestamp": 1231006505, "tx_count": 1,
-    "size": 285, "weight": 1140, "difficulty": 1, "nonce": 2083236893,
+    "size": 285, "weight": 1140, "difficulty": 1, "nonce": 2083236893, "version": 1, "bits": 486604799,
+    "merkle_root": "4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b", "mediantime": 1231006505,
     "previousblockhash": None,
 }
 UTXO_DATA = [{"txid": "a" * 64, "vout": 0, "value": 5000,
@@ -198,7 +199,7 @@ class TestCliAutomation(unittest.TestCase):
     @patch("btc_toolkit.balance.get_json")
     def test_env_network_sets_default(self, m):
         os.environ["BTC_TOOLKIT_NETWORK"] = "signet"
-        m.return_value = ADDR_DATA
+        m.return_value = {**ADDR_DATA, "address": TESTNET_ADDR}
         code, out = _run(["balance", TESTNET_ADDR, "--json"])  # a signet address: mainnet ones are rejected
         self.assertEqual((code, json.loads(out)["network"]), (0, "signet"))
         self.assertEqual(m.call_args.args[1], "signet")
@@ -217,7 +218,7 @@ class TestCliAutomation(unittest.TestCase):
         # Flags always win: an explicit --network ignores $BTC_TOOLKIT_API_URL.
         from btc_toolkit.api import get_api_base
         os.environ["BTC_TOOLKIT_API_URL"] = "http://env.local/api"
-        m.return_value = ADDR_DATA
+        m.return_value = {**ADDR_DATA, "address": TESTNET_ADDR}
         code, out = _run(["balance", TESTNET_ADDR, "--json", "--network", "testnet"])
         self.assertEqual((code, json.loads(out)["network"]), (0, "testnet"))
         self.assertEqual(get_api_base("testnet"), "https://mempool.space/testnet/api")
@@ -368,7 +369,7 @@ class TestBatchSurvivesNetworkFailure(unittest.TestCase):
     def test_batch_continues_after_a_failed_item(self):
         import http.client
         from unittest.mock import MagicMock, patch as _patch
-        good = {"txid": "b" * 64, "vout": [{"scriptpubkey_type": "op_return",
+        good = {"txid": "b" * 64, "vin": [], "vout": [{"scriptpubkey_type": "op_return",
                 "scriptpubkey_asm": "OP_RETURN OP_PUSHBYTES_2 6869", "scriptpubkey": "6a026869"}]}
         calls = {"n": 0}
 
@@ -397,6 +398,13 @@ class TestBatchSurvivesNetworkFailure(unittest.TestCase):
 
 class TestOutputStream(unittest.TestCase):
     """The CLI must not crash because of where its output goes."""
+
+    def setUp(self) -> None:
+        # Colors depend on the terminal the suite runs in: turn them off, so these tests see the same text in a
+        # terminal as in CI (they failed when run by hand in a terminal).
+        patcher = patch("btc_toolkit.colors._USE_COLOR", False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_short_invalid_txid_is_shown_whole(self):
         # `opreturn abc` and `tx abc` used to print "TXID: abc...abc".

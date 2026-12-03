@@ -95,7 +95,6 @@ def TestOneInput(data: bytes) -> None:
     s = _text(fdp)
 
     if target == 0:  # parsers of API data: must never raise
-        opreturn._parse_scriptpubkey_asm(s)
         opreturn._extract_pushdata(s)
         opreturn._decode_hex_to_text(s)
     elif target == 1:  # full OP_RETURN decode over arbitrary API output

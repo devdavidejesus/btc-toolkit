@@ -117,13 +117,15 @@ def get_block(ref: str, network: str = "mainnet") -> BlockInfo:
     """
     ref = ref.strip()
 
+    expected_height: int | None = None
     try:
         if ref.lower() == "latest":
-            height = get_tip_height(network)
-            block_hash = _block_hash_from(get_text(f"/block-height/{height}", network), "/block-height")
+            expected_height = get_tip_height(network)
+            block_hash = _block_hash_from(get_text(f"/block-height/{expected_height}", network), "/block-height")
         elif _is_block_hash(ref):  # before the height check: a 64-digit hash is all decimal digits
             block_hash = ref.lower()
         elif _is_height(ref):
+            expected_height = int(ref)
             block_hash = _block_hash_from(get_text(f"/block-height/{ref}", network), "/block-height")
         else:
             raise ValueError(
@@ -136,14 +138,20 @@ def get_block(ref: str, network: str = "mainnet") -> BlockInfo:
         raise BlockNotFoundError(f"Block not found: {ref}") from e
 
     path = "/block"
+    if field_hash(data, "id", path, default=block_hash) != block_hash:
+        raise MempoolAPIError("Unexpected response from /block: it describes a different block")
+    height = field_int(data, "height", path)
+    if expected_height is not None and height != expected_height:
+        raise MempoolAPIError(f"Unexpected response from /block: block {block_hash} is at height {height:,}, "
+                              f"not {expected_height:,}")
     return BlockInfo(
-        hash=field_hash(data, "id", path, default=block_hash),
-        height=field_int(data, "height", path),
+        hash=block_hash,
+        height=height,
         timestamp=field_timestamp(data, "timestamp", path),
         tx_count=field_int(data, "tx_count", path),
         size=field_int(data, "size", path),
         weight=field_int(data, "weight", path),
-        version=field_int(data, "version", path),
+        version=field_int(data, "version", path, negative=True),
         merkle_root=field_hash(data, "merkle_root", path),
         previousblockhash=field_opt_hash(data, "previousblockhash", path),
         nonce=field_int(data, "nonce", path),

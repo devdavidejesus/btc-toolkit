@@ -31,7 +31,8 @@ def _tx(vout=None, coinbase=False, confirmed=True, sequence=0xFFFFFFFF):
         "txid": TXID, "version": 2, "locktime": 0, "size": 200, "weight": 800,
         "fee": 0 if coinbase else 500,
         "vin": vin,
-        "vout": vout if vout is not None else [{"value": 2000, "scriptpubkey_type": "p2pkh"}],
+        "vout": vout if vout is not None else [
+            {"value": 2000, "scriptpubkey": "76a914" + "00" * 20 + "88ac", "scriptpubkey_type": "p2pkh"}],
         "status": ({"confirmed": True, "block_height": 800000, "block_hash": "b" * 64,
                     "block_time": 1690000000} if confirmed else {"confirmed": False}),
     }
@@ -199,7 +200,9 @@ class TestOtherText(unittest.TestCase):
         mt.return_value = "0" * 64
         mj.return_value = {"id": "0" * 64, "height": 0, "timestamp": 1231006505, "tx_count": 1,
                            "size": 285, "weight": 1140, "difficulty": 1, "nonce": 2083236893,
-                           "previousblockhash": None}
+                           "previousblockhash": None,
+                           "version": 1, "bits": 486604799, "mediantime": 1231006505,
+                           "merkle_root": "4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b"}
         code, out = _run(["block", "0"])
         self.assertEqual(code, 0)
         self.assertIn("genesis", out)

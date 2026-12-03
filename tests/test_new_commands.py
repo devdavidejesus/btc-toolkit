@@ -132,7 +132,7 @@ class TestOpReturnProtocols(unittest.TestCase):
         self.assertIsNone(self.tag("6a0568656c6c6f", "OP_RETURN OP_PUSHBYTES_5 68656c6c6f"))
 
     def test_text_mode_names_the_protocol(self):
-        tx = {"vout": [{"scriptpubkey_type": "op_return", "scriptpubkey": "6a5d0414011400",
+        tx = {"vin": [], "vout": [{"scriptpubkey_type": "op_return", "scriptpubkey": "6a5d0414011400",
                         "scriptpubkey_asm": "OP_RETURN OP_PUSHNUM_13 OP_PUSHBYTES_4 14011400"}]}
         with patch("btc_toolkit.opreturn.fetch_transaction", return_value=tx):
             code, out, _ = _run(["opreturn", TXID])
@@ -204,6 +204,17 @@ class TestDecodeCli(unittest.TestCase):
         self.assertEqual(_run(["decode", "--txid", "nothex"])[0], 2)
         self.assertEqual(_run(["decode", GENESIS_TX, "--txid", GENESIS_TXID])[0], 2)
 
+    def test_txid_mode_says_the_witness_is_not_covered(self):
+        from btc_toolkit.rawtx import decode_tx, parse_hex
+        from tests.test_rawtx import BIP143_TX
+        txid = decode_tx(parse_hex(BIP143_TX)).txid
+        with patch("btc_toolkit.cli.get_text", return_value=BIP143_TX):
+            code, out, _ = _run(["decode", "--txid", txid])
+        self.assertEqual(code, 0)
+        self.assertIn("The txid does not cover the witness", out)
+        with patch("btc_toolkit.cli.get_text", return_value=GENESIS_TX):  # no witness: nothing to warn about
+            self.assertNotIn("does not cover the witness", _run(["decode", "--txid", GENESIS_TXID])[1])
+
 
 class TestAuditFixes(unittest.TestCase):
     """Findings of the independent audit of 1.8.0, each reproduced before the fix."""
@@ -246,7 +257,8 @@ class TestAuditFixes(unittest.TestCase):
                 set_api_base(url)
 
     def test_api_url_with_network_keeps_the_network(self):
-        with patch("btc_toolkit.balance.get_json", return_value={"chain_stats": {}, "mempool_stats": {}}):
+        stats = {"funded_txo_sum": 0, "spent_txo_sum": 0, "tx_count": 0}
+        with patch("btc_toolkit.balance.get_json", return_value={"chain_stats": stats, "mempool_stats": stats}):
             code, out, _ = _run(["balance", "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa", "--api-url", "http://n/api",
                                  "-n", "mainnet", "--json"])
             self.assertEqual((code, json.loads(out)["network"]), (0, "mainnet"))
@@ -323,7 +335,9 @@ class TestLiveRunFindings(unittest.TestCase):
 
     def test_block_shows_a_difficulty_below_one(self):
         block = {"id": "0" * 64, "height": 0, "timestamp": 1598918400, "tx_count": 1, "size": 285, "weight": 1140,
-                 "difficulty": 0.001126515290698186, "nonce": 52613770, "previousblockhash": None}
+                 "difficulty": 0.001126515290698186, "nonce": 52613770, "previousblockhash": None,
+                 "version": 1, "bits": 503543726, "mediantime": 1598918400,
+                 "merkle_root": "4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b"}
         with patch("btc_toolkit.block.get_json", return_value=block), \
                 patch("btc_toolkit.block.get_text", return_value="0" * 64):
             code, out, _ = _run(["block", "0", "-n", "signet"])
