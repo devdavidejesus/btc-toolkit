@@ -6,6 +6,13 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
 
 ## [Unreleased]
 
+## [1.8.5] — 2026-12-03
+
+More of the API's answers are checked, and two of the changes are community contributions. The `--json` output
+keeps its keys and their meaning; an answer that leaves out one of a few more fields a command needs, or that
+contradicts itself (a negative confirmed or total balance, an unconfirmed transaction with a block height, a coinbase
+that pays a fee), is now refused (exit code `1`) instead of shown.
+
 ### Fixed
 - Pressing Ctrl+C stops btc-toolkit without a Python traceback. The process still ends by SIGINT on Linux and macOS,
   so the shell reports exit code `130` and a shell loop stops; on Windows it exits with `130`. Output a batch already
@@ -16,16 +23,18 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
 - An API answer that leaves out an input's `sequence`, a block's `previousblockhash` (only the genesis block has
   none), or the block time of a confirmed transaction or the block height of a confirmed UTXO is an API error (exit
   code `1`), as other missing fields already were. Before, a missing `sequence` read as final, hiding a
-  replace-by-fee signal; a block without its previous hash was shown as the genesis block; and the others were shown
-  as null. An unconfirmed transaction that comes with a block height or time, or an unconfirmed UTXO that comes with
-  a block height, is refused too. `tx` also refuses a coinbase transaction whose fee is not zero or that has more
-  than one input, and an input other than the first marked as a coinbase.
+  replace-by-fee signal; a block without its previous hash was shown as if it were the genesis block; and the others
+  were shown as missing (`null` in `--json`). An unconfirmed transaction that comes with a block height or time, or an
+  unconfirmed UTXO that comes with a block height, is refused too. `tx` also refuses a coinbase transaction whose fee
+  is not zero or that has more than one input, and a transaction with an input other than the first marked as a
+  coinbase.
 
 ### Changed
 - Docs: `docs/json-schema.md` says which keys can be `null`, the values of `status`, and that an unconfirmed amount can
   be negative (contributed by @iyazici00, #110), and that a confirmed or total amount never is.
 - Docs: the README says which API answers are refused, how releases are built and how to check one, and links the
-  good first issues.
+  good first issues; `docs/commands.md` and `SECURITY.md` say the same about refused answers. The README demos were
+  re-recorded with 1.8.4.
 
 ## [1.8.4] — 2026-12-03
 
@@ -481,7 +490,8 @@ First stable release: `opreturn`, `balance`, `fees`, `block`, `utxo` — the ori
 - 0.4.0 — block explorer · 0.3.0 — fee estimator · 0.2.0 — balance checker and unified CLI.
 - Phase 1 (untagged) — OP_RETURN reader.
 
-[Unreleased]: https://github.com/devdavidejesus/btc-toolkit/compare/v1.8.4...HEAD
+[Unreleased]: https://github.com/devdavidejesus/btc-toolkit/compare/v1.8.5...HEAD
+[1.8.5]: https://github.com/devdavidejesus/btc-toolkit/compare/v1.8.4...v1.8.5
 [1.8.4]: https://github.com/devdavidejesus/btc-toolkit/compare/v1.8.3...v1.8.4
 [1.8.3]: https://github.com/devdavidejesus/btc-toolkit/compare/v1.8.2...v1.8.3
 [1.8.2]: https://github.com/devdavidejesus/btc-toolkit/compare/v1.8.1...v1.8.2
