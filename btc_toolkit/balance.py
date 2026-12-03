@@ -129,6 +129,16 @@ def get_balance(address: str, network: str = "mainnet") -> AddressBalance:
     funded = field_int(chain, "funded_txo_sum", path)
     spent = field_int(chain, "spent_txo_sum", path)
     unconfirmed = field_int(mempool, "funded_txo_sum", path) - field_int(mempool, "spent_txo_sum", path)
+    # An address cannot spend more confirmed coins than it received, and its total cannot go below zero (a
+    # mempool spend only uses outputs that exist). Only the unconfirmed part alone may be negative.
+    if spent > funded:
+        raise MempoolAPIError(
+            "Unexpected response from /address: the confirmed balance is negative; try again in a few seconds"
+        )
+    if funded - spent + unconfirmed < 0:
+        raise MempoolAPIError(
+            "Unexpected response from /address: the total balance is negative; try again in a few seconds"
+        )
 
     return AddressBalance(
         address=address,
