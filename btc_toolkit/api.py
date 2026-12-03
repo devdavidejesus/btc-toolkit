@@ -4,8 +4,8 @@ Shared Mempool.space API client.
 Centralizes all HTTP communication with the Mempool.space REST API.
 Every subcommand uses this module instead of duplicating connection logic.
 
-Transient failures (HTTP 429, 5xx, network errors) are retried up to
-3 attempts with exponential backoff. Definitive client errors (400, 404)
+Transient failures (HTTP 429, 500, 502, 503, 504, network errors) are
+retried up to 3 attempts with exponential backoff. Definitive client errors (400, 404)
 are never retried.
 
 No external dependencies — standard library only.
@@ -131,13 +131,17 @@ def get_api_base(network: str) -> str:
     """
     Return the API base URL: the custom instance when set via
     set_api_base()/--api-url, otherwise the preset for the network.
+
+    Raises ValueError for a network that is not mainnet, testnet, signet or
+    custom, and for custom when no API was set with set_api_base().
     """
+    if network not in (*SUPPORTED_NETWORKS, "custom"):
+        raise ValueError(f"Unsupported network: {network}. Use one of: {SUPPORTED_NETWORKS}, or 'custom' "
+                         "with set_api_base()")
     if _custom_api_base:
         return _custom_api_base
-    if network not in SUPPORTED_NETWORKS:
-        raise ValueError(
-            f"Unsupported network: {network}. Use one of: {SUPPORTED_NETWORKS}"
-        )
+    if network == "custom":
+        raise ValueError("network 'custom' means your own API, whose chain is unknown: call set_api_base() first")
     if network == "testnet":
         return MEMPOOL_TESTNET_API
     if network == "signet":
@@ -260,8 +264,9 @@ def _fetch(path: str, network: str) -> bytes:
     """
     GET an API path and return the raw response body.
 
-    Retries transient failures (429/5xx/connection errors) up to
-    _MAX_ATTEMPTS with exponential backoff. 400/404 fail immediately.
+    Retries transient failures (429, 500, 502, 503, 504, connection
+    errors) up to _MAX_ATTEMPTS with exponential backoff. 400/404 fail
+    immediately.
     """
     url = f"{get_api_base(network)}{path}"
 

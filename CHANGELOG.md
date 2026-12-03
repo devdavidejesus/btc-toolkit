@@ -17,6 +17,14 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
 - CI: Dependabot also keeps the hash-pinned CI tools in `.github/requirements` up to date. When the fuzzer finds a
   failure, the input that caused it is kept as an artifact of the run.
 - `SECURITY.md` says which versions receive security fixes.
+- Docs: `docs/python-api.md` warns that `verify_tx` returning normally does not mean the proof is strong (check
+  `work`), says that `detect_address_type` does not validate, names the module of each result type, explains the
+  `"custom"` network, and gains a "Stability" section: the functions, types and exceptions it lists follow semantic
+  versioning. The release docs show how to compare a whole sdist with its tag, and the shell completions how to
+  install them in a new home directory. The README mentions the awesome-bitcoin listing, its roadmap no
+  longer lists the cookbook (shipped in 1.8.3), and its demos show 1.8.3.
+- Python API: an unknown `network` raises `ValueError` even after `set_api_base()`, and `"custom"` without
+  `set_api_base()` explains that it needs one.
 - CI: the weekly live test also reads a coinbase transaction, an OP_RETURN output without an address and a block by
   height, so a required API field that the real API leaves out shows up there.
 - CI: every job has a `timeout-minutes` limit, so a stuck job stops in minutes instead of running for up to six

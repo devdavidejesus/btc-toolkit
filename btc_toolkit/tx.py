@@ -18,7 +18,7 @@ from typing import Any
 from .api import MempoolAPIError, field_bool, field_int, field_object, field_objects, field_opt_int, field_str
 from .api import as_array, field_hash, field_opt_hash, field_opt_str, field_opt_timestamp, get_json
 from .encoding import parse_address, script_address, script_type
-from .opreturn import fetch_transaction, TransactionNotFoundError  # noqa: F401
+from .opreturn import fetch_transaction, TransactionNotFoundError as TransactionNotFoundError  # re-exported
 
 # Inputs with sequence below this value signal BIP 125 replace-by-fee
 _RBF_SEQUENCE_THRESHOLD = 0xFFFFFFFE

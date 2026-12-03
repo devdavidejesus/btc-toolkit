@@ -1,7 +1,8 @@
 #compdef btc-toolkit
 # zsh completion for btc-toolkit — static, no dependencies.
 # Install: copy into a directory on your $fpath as _btc-toolkit, e.g.
-#   cp btc-toolkit.zsh ~/.zsh/completions/_btc-toolkit
+#   mkdir -p ~/.zsh/completions && cp btc-toolkit.zsh ~/.zsh/completions/_btc-toolkit
+# and add to ~/.zshrc, then restart zsh:  fpath=(~/.zsh/completions $fpath); autoload -Uz compinit && compinit
 _btc_toolkit() {
     local -a commands common operand
     commands=(

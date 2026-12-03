@@ -1,6 +1,6 @@
 # fish completion for btc-toolkit — static, no dependencies.
 # Install: copy into a directory on your $fish_complete_path, e.g.
-#   cp btc-toolkit.fish ~/.config/fish/completions/btc-toolkit.fish
+#   mkdir -p ~/.config/fish/completions && cp btc-toolkit.fish ~/.config/fish/completions/btc-toolkit.fish
 
 # Disable file completion by default
 complete -c btc-toolkit -f
