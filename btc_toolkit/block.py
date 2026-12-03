@@ -144,6 +144,9 @@ def get_block(ref: str, network: str = "mainnet") -> BlockInfo:
     if expected_height is not None and height != expected_height:
         raise MempoolAPIError(f"Unexpected response from /block: block {block_hash} is at height {height:,}, "
                               f"not {expected_height:,}")
+    previous = field_opt_hash(data, "previousblockhash", path)
+    if previous is None and height != 0:  # only the genesis block has no previous block
+        raise MempoolAPIError("Unexpected response from /block: 'previousblockhash' is missing")
     return BlockInfo(
         hash=block_hash,
         height=height,
@@ -153,7 +156,7 @@ def get_block(ref: str, network: str = "mainnet") -> BlockInfo:
         weight=field_int(data, "weight", path),
         version=field_int(data, "version", path, negative=True),
         merkle_root=field_hash(data, "merkle_root", path),
-        previousblockhash=field_opt_hash(data, "previousblockhash", path),
+        previousblockhash=previous,
         nonce=field_int(data, "nonce", path),
         bits=field_int(data, "bits", path),
         difficulty=field_number(data, "difficulty", path),

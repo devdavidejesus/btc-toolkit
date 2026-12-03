@@ -183,7 +183,7 @@ def _inputs(vin: list[dict[str, Any]], network: str, path: str) -> list[TxInput]
             value=0 if coinbase else field_int(prevout, "value", path),
             address=None if coinbase else _address(prevout, script, network, path),
             script_type="coinbase" if coinbase else script_type(script),
-            sequence=field_int(i, "sequence", path, default=0xFFFFFFFF),
+            sequence=field_int(i, "sequence", path),
             is_coinbase=coinbase,
         ))
     return out
@@ -242,14 +242,22 @@ def get_tx(txid: str, network: str = "mainnet", inputs: bool = False, outputs: b
         prevout = i.get("prevout") or {}  # null for a coinbase input
         if not isinstance(prevout, dict):
             raise MempoolAPIError(f"Unexpected response from {path}: 'prevout' is not an object")
+        sequence = field_int(i, "sequence", path)  # required on every input, a coinbase's included
         if field_bool(i, "is_coinbase", path):
             continue  # a coinbase input spends nothing, and cannot be replaced (BIP 125 covers spends only)
         total_input += field_int(prevout, "value", path)
-        if field_int(i, "sequence", path, default=0xFFFFFFFF) < _RBF_SEQUENCE_THRESHOLD:
+        if sequence < _RBF_SEQUENCE_THRESHOLD:
             is_rbf = True
 
     total_output = sum(field_int(o, "value", path) for o in vout)
     fee = field_int(data, "fee", path)
+    if any(field_bool(i, "is_coinbase", path) for i in vin[1:]):
+        raise MempoolAPIError(f"Unexpected response from {path}: an input other than the first is marked as a coinbase")
+    if is_coinbase and len(vin) != 1:
+        raise MempoolAPIError(f"Unexpected response from {path}: a coinbase transaction has exactly one input, "
+                              f"not {len(vin)}")
+    if is_coinbase and fee != 0:
+        raise MempoolAPIError(f"Unexpected response from {path}: a coinbase transaction pays no fee, not {fee:,} sats")
     if not is_coinbase and fee != total_input - total_output:
         raise MempoolAPIError(f"Unexpected response from {path}: the fee ({fee:,} sats) is not the inputs minus the "
                               f"outputs ({total_input - total_output:,} sats)")
@@ -258,6 +266,11 @@ def get_tx(txid: str, network: str = "mainnet", inputs: bool = False, outputs: b
     block_height = field_opt_int(status, "block_height", path)
     if confirmed and block_height is None:
         raise MempoolAPIError(f"Unexpected response from {path}: confirmed without a block height")
+    block_time = field_opt_timestamp(status, "block_time", path)
+    if confirmed and block_time is None:
+        raise MempoolAPIError(f"Unexpected response from {path}: confirmed without a block time")
+    if not confirmed and (block_height is not None or block_time is not None):
+        raise MempoolAPIError(f"Unexpected response from {path}: unconfirmed, but with a block height or time")
 
     tx_id = field_hash(data, "txid", path, default=txid.strip().lower())
     return TxInfo(
@@ -269,7 +282,7 @@ def get_tx(txid: str, network: str = "mainnet", inputs: bool = False, outputs: b
         fee=fee,
         confirmed=confirmed,
         block_height=block_height,
-        block_time=field_opt_timestamp(status, "block_time", path),
+        block_time=block_time,
         input_count=len(vin),
         output_count=len(vout),
         total_input=total_input,

@@ -265,6 +265,75 @@ class TestMissingAndNegativeFields(unittest.TestCase):
             tx = get_tx(TXID)
         self.assertEqual((tx.total_input, tx.fee, tx.is_rbf), (0, 0, False))
 
+    def test_a_coinbase_that_pays_a_fee_is_refused(self):
+        coinbase = {**TX, "fee": 5000, "vin": [{"is_coinbase": True, "sequence": 0, "prevout": None}]}
+        with patch("btc_toolkit.tx.fetch_transaction", return_value=coinbase), \
+                self.assertRaisesRegex(MempoolAPIError, "a coinbase transaction pays no fee, not 5,000 sats"):
+            get_tx(TXID)
+
+    def test_a_coinbase_with_more_than_one_input_is_refused(self):
+        # Otherwise an API could skip the fee check by marking an ordinary transaction as a coinbase.
+        spend = {"is_coinbase": False, "sequence": 0, "prevout": {"value": 2500}}
+        fake = {**TX, "fee": 0, "vin": [{"is_coinbase": True, "sequence": 0, "prevout": None}, spend]}
+        with patch("btc_toolkit.tx.fetch_transaction", return_value=fake), \
+                self.assertRaisesRegex(MempoolAPIError, "a coinbase transaction has exactly one input, not 2"):
+            get_tx(TXID)
+
+    def test_an_input_without_its_sequence_is_refused(self):
+        # A missing sequence must not read as final (0xFFFFFFFF): that would hide a replace-by-fee signal.
+        no_sequence = {**TX, "vin": [{"is_coinbase": False, "prevout": {"value": 2500}}]}
+        coinbase = {**TX, "fee": 0, "vin": [{"is_coinbase": True, "prevout": None}]}
+        for data in (no_sequence, coinbase):
+            for inputs in (False, True):
+                with self.subTest(coinbase=data is coinbase, inputs=inputs), \
+                        patch("btc_toolkit.tx.fetch_transaction", return_value=data), \
+                        self.assertRaisesRegex(MempoolAPIError, "'sequence' is missing"):
+                    get_tx(TXID, inputs=inputs)
+
+    def test_only_the_first_input_can_be_a_coinbase(self):
+        # A later input marked as a coinbase would drop out of the input total and hide its replace-by-fee signal.
+        spend = {"is_coinbase": False, "sequence": 0, "prevout": {"value": 2500}}
+        fake = {**TX, "fee": 0, "vin": [spend, {"is_coinbase": True, "sequence": 0, "prevout": None}]}
+        with patch("btc_toolkit.tx.fetch_transaction", return_value=fake), \
+                self.assertRaisesRegex(MempoolAPIError, "an input other than the first is marked as a coinbase"):
+            get_tx(TXID)
+
+    def test_a_block_without_its_previous_hash_is_refused_unless_genesis(self):
+        with patch("btc_toolkit.block.get_json", return_value=BLOCK):
+            self.assertIsNone(get_block(GENESIS).previousblockhash)  # genesis has no previous block
+        other = "00000000000000000002a7c4c1e48d76c5a37902165a270156b7a8d72728a054"
+        for height in (800000, 1):
+            orphan = {**BLOCK, "id": other, "height": height, "previousblockhash": None}
+            with self.subTest(height=height), patch("btc_toolkit.block.get_json", return_value=orphan), \
+                    self.assertRaisesRegex(MempoolAPIError, "'previousblockhash' is missing"):
+                get_block(other)
+
+    def test_confirmed_without_block_time_or_height_is_refused(self):
+        with patch("btc_toolkit.tx.fetch_transaction",
+                   return_value={**TX, "status": {"confirmed": True, "block_height": 1}}), \
+                self.assertRaisesRegex(MempoolAPIError, "confirmed without a block time"):
+            get_tx(TXID)
+        utxo = [{"txid": TXID, "vout": 0, "value": 1, "status": {"confirmed": True}}]
+        with patch("btc_toolkit.utxo.get_json", return_value=utxo), \
+                self.assertRaisesRegex(MempoolAPIError, "a confirmed UTXO without a block height"):
+            get_utxos(ADDR)
+        unconfirmed = [{"txid": TXID, "vout": 0, "value": 1, "status": {"confirmed": False}}]
+        with patch("btc_toolkit.utxo.get_json", return_value=unconfirmed):
+            self.assertIsNone(get_utxos(ADDR).utxos[0].block_height)
+
+    def test_unconfirmed_with_a_block_height_or_time_is_refused(self):
+        for status in ({"confirmed": False, "block_height": 5}, {"confirmed": False, "block_height": 0},
+                       {"confirmed": False, "block_time": 1700000000}):
+            with self.subTest(status=status), patch("btc_toolkit.tx.fetch_transaction",
+                                                    return_value={**TX, "status": status}), \
+                    self.assertRaisesRegex(MempoolAPIError, "unconfirmed, but with a block height or time"):
+                get_tx(TXID)
+        for height in (7, 0):
+            utxo = [{"txid": TXID, "vout": 0, "value": 1, "status": {"confirmed": False, "block_height": height}}]
+            with self.subTest(height=height), patch("btc_toolkit.utxo.get_json", return_value=utxo), \
+                    self.assertRaisesRegex(MempoolAPIError, "an unconfirmed UTXO with a block height"):
+                get_utxos(ADDR)
+
 
 class TestUnknownChainAndWording(unittest.TestCase):
     def test_a_regtest_header_is_weak_work_on_an_unknown_chain(self):

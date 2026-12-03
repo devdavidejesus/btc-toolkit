@@ -69,8 +69,8 @@ Every command, option and example: [**command reference**](https://github.com/de
 - **Reported by the API:** the other commands show what a Mempool API says — mempool.space by default, or
   [your own instance](https://github.com/devdavidejesus/btc-toolkit/blob/main/docs/commands.md#use-your-own-mempool-instance) on your own node with `--api-url`, so no
   third party sees your queries. An answer that says it is about an address, block or transaction other than the one
-  asked for, lacks a field the command treats as required, or gives a fee for a non-coinbase transaction that is not
-  its inputs minus its outputs is refused, never shown as data.
+  asked for, lacks a field the command needs, or gives a fee that is not the inputs minus the outputs (a coinbase pays
+  none) is refused, never shown as data.
 
 No command validates blocks or follows the most-work chain; for that, run [Bitcoin Core](https://bitcoincore.org).
 What each command computes and what it trusts: [command reference](https://github.com/devdavidejesus/btc-toolkit/blob/main/docs/commands.md#what-each-command-verifies);
