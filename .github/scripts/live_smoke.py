@@ -16,11 +16,14 @@ DONATION = "bc1qulq8xfcmgxxumjx3yndkfktqgw2exh0rym45sn"
 INSCRIPTION_0_TX = "6fb976ab49dcec017f1e201e84395983204ae1a7c2abf7ced0a85d692e442799"  # ord inscription 0
 BLOCK_1_COINBASE = "0e3e2357e806b6cdb1f70b54c3a3a17b6714ee1f0e68bebb44a74b1efd512098"
 
+COMMAND_TIMEOUT = 120  # seconds: a hung command fails its own check instead of the whole job
+
 failures = []
 
 
 def run(*args):
-    proc = subprocess.run([sys.executable, "-m", "btc_toolkit", *args], capture_output=True, text=True)
+    proc = subprocess.run([sys.executable, "-m", "btc_toolkit", *args], capture_output=True, text=True,
+                          timeout=COMMAND_TIMEOUT)
     data = None
     if "--json" in args and proc.stdout.strip():
         data = json.loads(proc.stdout)
@@ -28,7 +31,8 @@ def run(*args):
 
 
 def check(name, condition, detail=""):
-    print(f"  {'ok  ' if condition else 'FAIL'} {name}{f' — {detail}' if detail and not condition else ''}")
+    suffix = f" — {detail}" if detail and not condition else ""
+    print(f"  {'ok  ' if condition else 'FAIL'} {name}{suffix}", flush=True)
     if not condition:
         failures.append(name)
 
@@ -138,7 +142,7 @@ def not_found_contract():
 
 
 if __name__ == "__main__":
-    print("btc-toolkit live smoke test")
+    print("btc-toolkit live smoke test", flush=True)
     checks = [
         ("block", block_genesis), ("opreturn", opreturn_craig), ("tx", tx_liquid),
         ("address", address_satoshi), ("balance", balance_satoshi), ("utxo", utxo_small),
