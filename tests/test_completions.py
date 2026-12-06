@@ -56,7 +56,7 @@ def _bash_surface(commands: list[str]) -> dict:
 
 
 # One _arguments entry: '(-n --network)'{-n,--network}'[desc]:message:action' or '--json[desc]'.
-_ZSH_ENTRY = re.compile(r"(?:'\([^)']*\)')?(\{[^}]*\}|--?[\w-]+)'?\[[^\]]*\](:[^']*)?")
+_ZSH_ENTRY = re.compile(r"(?:'\([^)']*\)')?(\{[^}]*\}|--?\w[\w-]*)'?\[[^\]]*\](:[^']*)?")
 
 
 def _zsh_entries(block: str) -> list[tuple[list[str], str]]:
