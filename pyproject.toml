@@ -39,7 +39,7 @@ Changelog = "https://github.com/devdavidejesus/btc-toolkit/blob/main/CHANGELOG.m
 Security = "https://github.com/devdavidejesus/btc-toolkit/blob/main/SECURITY.md"
 
 [project.scripts]
-btc-toolkit = "btc_toolkit.cli:run"
+btc-toolkit = "btc_toolkit.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["btc_toolkit*"]

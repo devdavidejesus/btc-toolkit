@@ -34,6 +34,7 @@ The JSON output is a contract:
 | `0` | Success | object printed |
 | `1` | Network / API / runtime failure (incl. not found) | error object printed |
 | `2` | Invalid input caught locally (malformed txid or block reference, an address that fails its checksum or belongs to another network, a raw transaction that does not decode) | error object printed |
+| `130` | Interrupted with Ctrl+C (the process ends by SIGINT on POSIX; on Windows it exits with `130`) | nothing more printed; output already written is kept |
 
 Addresses are fully validated offline since 1.8.0 (Base58Check, bech32, bech32m),
 so a typo exits `2` before any request is sent. A `verify` whose checks fail exits

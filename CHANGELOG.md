@@ -19,6 +19,9 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
   one. Contributed by @pkray2012 (#115).
 - Docs: the `block --json` example in `docs/json-schema.md` showed an empty `merkle_root`, which `block` has refused
   since 1.8.4. It is now the real output for the genesis block.
+- Pressing Ctrl+C stops btc-toolkit without a Python traceback. The process still ends by SIGINT on Linux and macOS,
+  so the shell reports exit code `130` and a shell loop stops; on Windows it exits with `130`. Output a batch already
+  printed is kept.
 
 ## [1.8.5] — 2026-12-03
 
