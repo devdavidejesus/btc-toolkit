@@ -7,6 +7,8 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
 ## [Unreleased]
 
 ### Changed
+- Tests: `tests/test_api_paths.py` checks the API paths that `balance`, `address`, `utxo`, `tx`, `opreturn`,
+  `inscription`, `decode --txid`, `block latest` and `verify` request, in order, so a mistyped endpoint fails a test.
 - Docs: the README demos were re-recorded with 1.8.5.
 - CI: the weekly live smoke test gives each command two minutes and prints each result as it goes, so a slow or
   unreachable API fails the checks one by one instead of running the job into its time limit with no output.
