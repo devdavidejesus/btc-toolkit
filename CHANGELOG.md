@@ -6,6 +6,9 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
 
 ## [Unreleased]
 
+### Changed
+- Docs: the README demos were re-recorded with 1.9.0.
+
 ## [1.9.0] — 2026-12-06
 
 Ctrl+C now stops btc-toolkit cleanly, one more API answer is checked, and the shell completions offer every option.
