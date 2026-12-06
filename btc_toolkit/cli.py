@@ -22,6 +22,7 @@ import contextlib
 import io
 import json
 import os
+import signal
 import sys
 import unicodedata
 
@@ -990,7 +991,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="btc-toolkit",
         description="Bitcoin CLI tools — read the chain through the Mempool.space API (or your own instance), "
                     "and check addresses and raw transactions offline. No Bitcoin Core required.",
-        epilog="Exit codes: 0 ok, 1 network/API failure (incl. a failed verify), 2 invalid input. "
+        epilog="Exit codes: 0 ok, 1 network/API failure (incl. a failed verify), 2 invalid input, 130 Ctrl+C. "
                "github.com/devdavidejesus/btc-toolkit",
     )
     parser.add_argument(
@@ -1186,6 +1187,9 @@ def _add_network_and_json(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true", dest="json_output", help="Output as JSON.")
 
 
+EXIT_INTERRUPTED = 130  # Ctrl+C; no command returns it otherwise
+
+
 def run(argv: list[str] | None = None) -> int:
     """Main entry point. Returns an exit code."""
     # A stdout that is not UTF-8 (Windows with the output redirected, before Python 3.15) cannot encode the
@@ -1207,6 +1211,25 @@ def run(argv: list[str] | None = None) -> int:
         _silence_stdout()
         _error(f"Error: cannot write the output: {_terminal_safe(e.strerror or str(e))}")
         return 1
+    except KeyboardInterrupt:
+        # Ctrl+C: end the line and stop without a traceback. Returning 130 lets main() end the process by
+        # SIGINT, so a calling shell loop stops too.
+        _error("")
+        return EXIT_INTERRUPTED
+
+
+def main() -> None:
+    """Console entry point (also `python -m btc_toolkit`). After Ctrl+C on POSIX it ends by SIGINT, so the calling
+    shell reports 130 and stops a loop. Only this function touches the signal state: run() can be called from a host
+    program, which then gets 130 back instead of being killed."""
+    code = run()
+    if code == EXIT_INTERRUPTED and os.name != "nt":  # Windows has no such signal exit
+        # Default handler first: a second Ctrl+C during the flush below also ends the process without a traceback.
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
+        with contextlib.suppress(OSError, ValueError, AttributeError):  # keep what a batch already printed
+            sys.stdout.flush()
+        os.kill(os.getpid(), signal.SIGINT)
+    sys.exit(code)
 
 
 def _silence_stdout() -> None:
@@ -1287,4 +1310,4 @@ def _run(argv: list[str] | None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(run())
+    main()

@@ -7,6 +7,8 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
 ## [Unreleased]
 
 ### Changed
+- Tests: `tests/test_api_paths.py` checks the API paths that `balance`, `address`, `utxo`, `tx`, `opreturn`,
+  `inscription`, `decode --txid`, `block latest` and `verify` request, in order, so a mistyped endpoint fails a test.
 - Docs: the README demos were re-recorded with 1.8.5.
 - CI: the weekly live smoke test gives each command two minutes and prints each result as it goes, so a slow or
   unreachable API fails the checks one by one instead of running the job into its time limit with no output.
@@ -19,6 +21,9 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
   one. Contributed by @pkray2012 (#115).
 - Docs: the `block --json` example in `docs/json-schema.md` showed an empty `merkle_root`, which `block` has refused
   since 1.8.4. It is now the real output for the genesis block.
+- Pressing Ctrl+C stops btc-toolkit without a Python traceback. The process still ends by SIGINT on Linux and macOS,
+  so the shell reports exit code `130` and a shell loop stops; on Windows it exits with `130`. Output a batch already
+  printed is kept.
 
 ## [1.8.5] — 2026-12-03
 
