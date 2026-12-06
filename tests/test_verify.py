@@ -3,9 +3,10 @@
 import hashlib
 import io
 import json
+import math
 import unittest
 from contextlib import redirect_stdout
-from unittest.mock import patch
+from unittest.mock import PropertyMock, patch
 
 from btc_toolkit import cli, verify
 from btc_toolkit.api import MempoolAPIError, NotFoundError
@@ -36,6 +37,13 @@ def _api(status=None, tx_hex=GENESIS_TX, proof=None, header=GENESIS_HEADER):
         return tx_hex if path.endswith("/hex") else header
 
     return patch.multiple(verify, get_json=get_json, get_text=get_text)
+
+
+def _header_with_bits(bits):
+    """The genesis header with other `bits`, and the hash it then hashes to (bits are bytes 72-75, little-endian)."""
+    raw = bytearray(parse_hex(GENESIS_HEADER))
+    raw[72:76] = bits.to_bytes(4, "little")
+    return sha256d(raw)[::-1].hex(), raw.hex()
 
 
 class TestHeaderAndMerkle(unittest.TestCase):
@@ -162,6 +170,39 @@ class TestVerify(unittest.TestCase):
             self.assertEqual(verify_tx(GENESIS_TXID).work, "strong")
             self.assertEqual(verify_tx(GENESIS_TXID, "signet").work, "weak")  # never strong off mainnet
             self.assertEqual(verify_tx(GENESIS_TXID, "custom").work, "weak")
+
+    def test_invalid_bits_are_a_verification_error(self):
+        # `bits_to_target` refuses a negative and a zero target; `verify_tx` turns that into a VerificationError of
+        # the proof-of-work step rather than letting a ValueError out of it.
+        for bits, reason in ((0x1D80FFFF, "negative target"), (0x1D000000, "invalid target")):
+            with self.subTest(bits=hex(bits)):
+                block_hash, header = _header_with_bits(bits)
+                status = {"confirmed": True, "block_height": 0, "block_hash": block_hash}
+                with _api(status=status, header=header), self.assertRaisesRegex(VerificationError, reason):
+                    verify_tx(GENESIS_TXID)
+
+    def test_a_target_easier_than_mainnet_or_testnet_allows_is_refused(self):
+        # 0x1d01ffff is a target above the limit of both real chains. The limit is checked before the hash, so this
+        # header needs no proof of work.
+        block_hash, header = _header_with_bits(0x1D01FFFF)
+        status = {"confirmed": True, "block_height": 0, "block_hash": block_hash}
+        for network in ("mainnet", "testnet"):
+            with self.subTest(network=network), _api(status=status, header=header), \
+                    self.assertRaisesRegex(VerificationError, "easier than the network allows"):
+                verify_tx(GENESIS_TXID, network)
+
+    def test_the_strong_threshold_is_fifty_tera(self):
+        # 50e12 is written here, not read from `verify.STRONG_DIFFICULTY`: a test that reads the constant cannot catch
+        # a changed one. No `bits` gives exactly this difficulty, so the difficulty of the header is patched instead.
+        for difficulty, network, verdict in (
+            (50e12, "mainnet", "strong"),
+            (math.nextafter(50e12, 0), "mainnet", "weak"),
+            # Never strong off mainnet, whatever the work.
+            (50e12, "testnet", "weak"),
+        ):
+            with self.subTest(difficulty=difficulty, network=network), _api(), \
+                    patch.object(verify.Header, "difficulty", new_callable=PropertyMock, return_value=difficulty):
+                self.assertEqual(verify_tx(GENESIS_TXID, network).work, verdict)
 
     def test_a_64_byte_transaction_posing_as_a_merkle_node_is_refused(self):
         # CVE-2017-12842: a real 64-byte transaction T in a block can pose as an inner node whose two halves
