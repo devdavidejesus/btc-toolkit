@@ -9,7 +9,7 @@ _btc_toolkit() {
     commands="opreturn tx address balance fees block utxo validate inscription decode verify"
 
     if [[ ${COMP_CWORD} -eq 1 ]]; then
-        COMPREPLY=( $(compgen -W "${commands} --help --version" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "${commands} --help --version -h -v" -- "${cur}") )
         return 0
     fi
     case "${prev}" in
@@ -23,7 +23,7 @@ _btc_toolkit() {
             return 0 ;;
     esac
     # Each command gets exactly the flags it accepts.
-    flags="--json --network --api-url --timeout --help"
+    flags="--json -n --network --api-url --timeout -h --help"
     case "${COMP_WORDS[1]}" in
         fees)     ;;
         opreturn) flags="${flags} --file --raw" ;;

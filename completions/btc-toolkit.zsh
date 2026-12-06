@@ -18,8 +18,11 @@ _btc_toolkit() {
         'decode:Decode a raw transaction offline'
         'verify:Check a transaction is in a block (Merkle proof + work)'
     )
+    local -a options
+    options=('-h:Show help' '--help:Show help' '-v:Show version' '--version:Show version')
     if (( CURRENT == 2 )); then
         _describe 'command' commands
+        _describe 'option' options
         return
     fi
     # Each command gets exactly the flags it accepts.
