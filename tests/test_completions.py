@@ -1,4 +1,5 @@
-"""The static shell completions must offer exactly the commands and flags the CLI accepts."""
+"""The static shell completions must offer exactly the commands, options, network values and value-taking options
+that the CLI parser defines."""
 
 import argparse
 import os
@@ -14,68 +15,115 @@ from btc_toolkit.cli import build_parser
 COMPLETIONS = Path(__file__).resolve().parent.parent / "completions"
 
 
-def _cli_flags() -> dict[str, set[str]]:
+def _parser_surface() -> dict:
+    """What the CLI accepts, read from the parser itself: top-level options, per-command options (short and long),
+    the -n values, and every option that takes one value (argparse nargs None)."""
     parser = build_parser()
     sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+    commands = {name: cmd._actions for name, cmd in sub.choices.items()}
+    value_opts = {
+        opt
+        for actions in [parser._actions, *commands.values()]
+        for action in actions if action.option_strings and action.nargs is None
+        for opt in action.option_strings
+    }
+    network = next(a for a in commands["tx"] if "--network" in a.option_strings)
     return {
-        name: {opt for action in cmd._actions for opt in action.option_strings if opt.startswith("--")}
-        for name, cmd in sub.choices.items()
+        "top": {opt for action in parser._actions for opt in action.option_strings},
+        "flags": {name: {opt for a in actions for opt in a.option_strings} for name, actions in commands.items()},
+        "networks": set(network.choices),
+        "values": value_opts,
     }
 
 
-def _bash_flags(commands: list[str]) -> dict[str, set[str]]:
+def _bash_surface(commands: list[str]) -> dict:
     text = (COMPLETIONS / "btc-toolkit.bash").read_text(encoding="utf-8")
+    top = re.search(r'compgen -W "\$\{commands\}([^"]*)"', text).group(1).split()
     base = set(re.search(r'^\s*flags="([^"$]+)"', text, re.M).group(1).split())
     extra = {m.group(1): set(m.group(2).split())
              for m in re.finditer(r'^\s*([\w*]+)\)\s+flags="\$\{flags\} ([^"]+)"', text, re.M)}
     plain = set(re.findall(r'^\s*(\w+)\)\s+;;', text, re.M))
-    out = {}
-    for name in commands:
-        if name in plain:
-            out[name] = base
-        else:
-            out[name] = base | extra.get(name, extra["*"])
+    flags = {name: base if name in plain else base | extra.get(name, extra["*"]) for name in commands}
+    # Option labels of the case statement that completes the value of an option.
+    labels = re.findall(r"^\s*((?:--?[\w-]+\|?)+)\)", text, re.M)
+    networks = re.search(r'--network\)\s+COMPREPLY=\(\s*\$\(compgen -W "([^"]*)"', text).group(1).split()
+    return {
+        "top": {w for w in top if w.startswith("-")},
+        "flags": flags,
+        "networks": set(networks),
+        "values": {opt for label in labels for opt in label.split("|")},
+    }
+
+
+# One _arguments entry: '(-n --network)'{-n,--network}'[desc]:message:action' or '--json[desc]'.
+_ZSH_ENTRY = re.compile(r"(?:'\([^)']*\)')?(\{[^}]*\}|--?[\w-]+)'?\[[^\]]*\](:[^']*)?")
+
+
+def _zsh_entries(block: str) -> list[tuple[list[str], str]]:
+    out = []
+    for m in _ZSH_ENTRY.finditer(block):
+        name = m.group(1)
+        names = name.strip("{}").split(",") if name.startswith("{") else [name]
+        out.append((names, m.group(2) or ""))
     return out
 
 
-def _zsh_flags(commands: list[str]) -> dict[str, set[str]]:
+def _zsh_surface(commands: list[str]) -> dict:
     text = (COMPLETIONS / "btc-toolkit.zsh").read_text(encoding="utf-8")
-    common_block = re.search(r"common=\((.*?)\n\s*\)", text, re.S).group(1)
-    common = set(re.findall(r"(--[a-z-]+)", common_block))
+    top = set(re.findall(r"'(--?[\w-]+):", re.search(r"options=\((.*?)\)\n", text, re.S).group(1)))
+    common = _zsh_entries(re.search(r"common=\((.*?)\n\s*\)", text, re.S).group(1))
     branches = {m.group(1): m.group(2) for m in re.finditer(r"^\s{8}([\w*]+)\)\n(.*?);;", text, re.M | re.S)}
-    out = {}
+    flags = {}
     for name in commands:
         body = branches.get(name, branches["*"])
-        out[name] = (common if "$common" in body else set()) | set(re.findall(r"'(--[a-z-]+)\[", body))
-    return out
+        entries = (common if "$common" in body else []) + _zsh_entries(body)
+        flags[name] = {opt for names, _ in entries for opt in names}
+    every = common + [e for body in branches.values() for e in _zsh_entries(body)]
+    return {
+        "top": top,
+        "flags": flags,
+        "networks": set(re.search(r":network:\(([^)]*)\)", text).group(1).split()),
+        "values": {opt for names, spec in every if spec for opt in names},
+    }
 
 
-def _fish_flags(commands: list[str]) -> dict[str, set[str]]:
+def _fish_surface(commands: list[str]) -> dict:
     text = (COMPLETIONS / "btc-toolkit.fish").read_text(encoding="utf-8")
-    variables: dict[str, set[str]] = {}
-    for m in re.finditer(r"^\s*set\s+-l\s+(\w+)\s+(.+)$", text, re.M):
-        variables[m.group(1)] = set(m.group(2).split())
-    out: dict[str, set[str]] = {name: set() for name in commands}
-    for m in re.finditer(
-        r"complete\s+-c\s+btc-toolkit\s+-n\s+['\"]__fish_seen_subcommand_from\s+([^'\"]+)['\"]\s+.*?-l\s+([a-z-]+)",
-        text,
-    ):
-        target_str, flag = m.group(1), f"--{m.group(2)}"
-        targets: set[str] = set()
-        for token in target_str.split():
-            if token.startswith("$"):
-                targets |= variables.get(token[1:], set())
-            else:
-                targets.add(token)
-        for name in targets:
-            if name in out:
-                out[name].add(flag)
-    return out
+    variables = {m.group(1): set(m.group(2).split())
+                 for m in re.finditer(r"^\s*set\s+-l\s+(\w+)\s+(.+)$", text, re.M)}
+    top: set[str] = set()
+    flags: dict[str, set[str]] = {name: set() for name in commands}
+    networks: set[str] = set()
+    values: set[str] = set()
+    for line in text.splitlines():
+        if not line.startswith("complete -c btc-toolkit") or not re.search(r"\s-[sl]\s", line):
+            continue
+        short = {f"-{s}" for s in re.findall(r"\s-s\s+(\w+)", line)}
+        opts = short | {f"--{x}" for x in re.findall(r"\s-l\s+([\w-]+)", line)}
+        if "__fish_use_subcommand" in line:
+            top |= opts
+        else:
+            for token in re.search(r'__fish_seen_subcommand_from ([^"\']+)', line).group(1).split():
+                targets = variables.get(token[1:], set()) if token.startswith("$") else {token}
+                for name in targets & set(commands):
+                    flags[name] |= opts
+        if re.search(r"\s-[xr](\s|$)", line.split(" -d ")[0]):
+            values |= opts
+        if re.search(r"\s-l network\s", line):
+            networks = set(re.search(r'-a "([^"]*)"', line).group(1).split())
+    return {"top": top, "flags": flags, "networks": networks, "values": values}
 
 
 class TestCompletions(unittest.TestCase):
     def setUp(self) -> None:
-        self.cli = _cli_flags()
+        self.spec = _parser_surface()
+        self.cli = self.spec["flags"]
+
+    def _assert_matches(self, got: dict) -> None:
+        self.assertEqual(got["top"], self.spec["top"], "top-level options")
+        self.assertEqual(got["flags"], self.cli, "per-command options")
+        self.assertEqual(got["networks"], self.spec["networks"], "-n values")
+        self.assertEqual(got["values"], self.spec["values"], "options that take a value")
 
     def test_bash_commands(self) -> None:
         text = (COMPLETIONS / "btc-toolkit.bash").read_text(encoding="utf-8")
@@ -92,14 +140,14 @@ class TestCompletions(unittest.TestCase):
         listed = re.findall(r"complete -c btc-toolkit -n ['\"]__fish_use_subcommand['\"] -a (\w+)", text)
         self.assertEqual(sorted(listed), sorted(self.cli))
 
-    def test_bash_flags_per_command(self) -> None:
-        self.assertEqual(_bash_flags(list(self.cli)), self.cli)
+    def test_bash_matches_parser(self) -> None:
+        self._assert_matches(_bash_surface(list(self.cli)))
 
-    def test_zsh_flags_per_command(self) -> None:
-        self.assertEqual(_zsh_flags(list(self.cli)), self.cli)
+    def test_zsh_matches_parser(self) -> None:
+        self._assert_matches(_zsh_surface(list(self.cli)))
 
-    def test_fish_flags_per_command(self) -> None:
-        self.assertEqual(_fish_flags(list(self.cli)), self.cli)
+    def test_fish_matches_parser(self) -> None:
+        self._assert_matches(_fish_surface(list(self.cli)))
 
 
 # Typed so far -> what Tab must produce. Options after the subcommand and after an operand are the cases a static
@@ -110,6 +158,8 @@ CASES = [
     ("btc-toolkit tx abc --out", "--outputs"),
     ("btc-toolkit block 0 -n s", "signet"),
     ("btc-toolkit decode --tx", "--txid"),
+    ("btc-toolkit --ver", "--version"),
+    ("btc-toolkit tx -", "-n"),
 ]
 
 _ZSH = r"""
