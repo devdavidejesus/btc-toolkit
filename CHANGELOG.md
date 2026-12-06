@@ -6,24 +6,42 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
 
 ## [Unreleased]
 
+## [1.9.0] — 2026-12-06
+
+Ctrl+C now stops btc-toolkit cleanly, one more API answer is checked, and the shell completions offer every option.
+Six community pull requests are part of this release. The `--json` output keeps its keys and their meaning; the exit
+codes gain `130`, for Ctrl+C.
+
+### Added
+- Exit code `130`: pressing Ctrl+C stops btc-toolkit without a Python traceback. The process ends by SIGINT on Linux
+  and macOS, so the shell reports `130` and a shell loop stops; on Windows it exits with `130`. Output a batch already
+  printed is kept. The console script now runs `btc_toolkit.cli:main`; an editable install (`pip install -e .`) made
+  before this release keeps the old script until it is reinstalled. Contributed by @jay23606 (#113).
+
 ### Changed
 - Tests: `tests/test_api_paths.py` checks the API paths that `balance`, `address`, `utxo`, `tx`, `opreturn`,
   `inscription`, `decode --txid`, `block latest` and `verify` request, in order, so a mistyped endpoint fails a test.
+  Contributed by @omarelshamy25x (#120).
+- Tests: `verify` is tested with a header whose `bits` encode an invalid target, with a target easier than the
+  mainnet or testnet limit, and at the edge of the "strong" threshold. Contributed by @omarelshamy25x (#118).
+- Tests: `verify` is tested with a confirmed status that has no block hash or no block height. Contributed by
+  @iyazici00 (#117).
+- Tests: the shell completion tests check the short options, the top-level options, the `--network` values and the
+  options that take a value against the CLI's parser, as they already checked each command's long options.
+  Contributed by @jay23606 (#121).
+- Tests: the output a batch already printed is checked to be flushed before Ctrl+C ends the process.
 - Docs: the README demos were re-recorded with 1.8.5.
 - CI: the weekly live smoke test gives each command two minutes and prints each result as it goes, so a slow or
   unreachable API fails the checks one by one instead of running the job into its time limit with no output.
 
 ### Fixed
-- Shell completions: zsh completes `--help`, `--version`, `-h` and `-v` at the top level, and bash completes the
-  short flags (`-n`, `-h` in a subcommand; `-h`, `-v` at the top level).
 - `tx`, `opreturn` and `inscription` refuse an API answer to `/tx` that has no `txid` field (exit code `1`), as they
   already refused one that names a different transaction. Before, a missing `txid` was taken to mean the requested
   one. Contributed by @pkray2012 (#115).
+- Shell completions: zsh completes `--help`, `--version`, `-h` and `-v` at the top level, and bash completes the
+  short flags (`-n`, `-h` in a subcommand; `-h`, `-v` at the top level). Contributed by @jay23606 (#121).
 - Docs: the `block --json` example in `docs/json-schema.md` showed an empty `merkle_root`, which `block` has refused
   since 1.8.4. It is now the real output for the genesis block.
-- Pressing Ctrl+C stops btc-toolkit without a Python traceback. The process still ends by SIGINT on Linux and macOS,
-  so the shell reports exit code `130` and a shell loop stops; on Windows it exits with `130`. Output a batch already
-  printed is kept.
 
 ## [1.8.5] — 2026-12-03
 
@@ -506,7 +524,8 @@ First stable release: `opreturn`, `balance`, `fees`, `block`, `utxo` — the ori
 - 0.4.0 — block explorer · 0.3.0 — fee estimator · 0.2.0 — balance checker and unified CLI.
 - Phase 1 (untagged) — OP_RETURN reader.
 
-[Unreleased]: https://github.com/devdavidejesus/btc-toolkit/compare/v1.8.5...HEAD
+[Unreleased]: https://github.com/devdavidejesus/btc-toolkit/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/devdavidejesus/btc-toolkit/compare/v1.8.5...v1.9.0
 [1.8.5]: https://github.com/devdavidejesus/btc-toolkit/compare/v1.8.4...v1.8.5
 [1.8.4]: https://github.com/devdavidejesus/btc-toolkit/compare/v1.8.3...v1.8.4
 [1.8.3]: https://github.com/devdavidejesus/btc-toolkit/compare/v1.8.2...v1.8.3

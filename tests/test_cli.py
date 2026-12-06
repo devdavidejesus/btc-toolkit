@@ -6,7 +6,7 @@ import os
 import sys
 import unittest
 from contextlib import redirect_stdout
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from btc_toolkit import cli
 from btc_toolkit.api import set_api_base, set_timeout
@@ -479,10 +479,31 @@ class TestCliInterrupt(unittest.TestCase):
                 patch("btc_toolkit.cli.os.kill") as kill, \
                 patch("btc_toolkit.cli.signal.signal") as sig, \
                 patch("sys.exit") as exit_:
-            cli.main()
+            try:
+                cli.main()
+            except KeyboardInterrupt:
+                self.fail("run() let KeyboardInterrupt out")
         sig.assert_called_once_with(signal.SIGINT, signal.SIG_DFL)  # without it the traceback returns in a terminal
         kill.assert_called_once_with(os.getpid(), signal.SIGINT)
         exit_.assert_called_once_with(130)
+
+    @unittest.skipIf(os.name != "posix", "main() ends by SIGINT on POSIX; on Windows it exits with 130")
+    def test_main_flushes_before_ending_by_sigint(self):
+        # The output a batch already printed is kept: stdout is flushed before the process ends itself by SIGINT.
+        order: list[str] = []
+        out = Mock()
+        out.flush.side_effect = lambda: order.append("flush")
+        with patch("btc_toolkit.cli._run", side_effect=KeyboardInterrupt), \
+                patch("sys.stderr", io.StringIO()), \
+                patch("sys.stdout", out), \
+                patch("btc_toolkit.cli.os.kill", side_effect=lambda *_: order.append("kill")), \
+                patch("btc_toolkit.cli.signal.signal", side_effect=lambda *_: order.append("SIG_DFL")), \
+                patch("sys.exit"):
+            try:
+                cli.main()
+            except KeyboardInterrupt:
+                self.fail("run() let KeyboardInterrupt out")
+        self.assertEqual(order, ["SIG_DFL", "flush", "kill"])
 
     def test_main_normal_exit_is_unchanged(self):
         with patch("btc_toolkit.cli._run", return_value=0), \
