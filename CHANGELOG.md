@@ -12,6 +12,9 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
   unreachable API fails the checks one by one instead of running the job into its time limit with no output.
 
 ### Fixed
+- `tx`, `opreturn` and `inscription` refuse an API answer to `/tx` that has no `txid` field (exit code `1`), as they
+  already refused one that names a different transaction. Before, a missing `txid` was taken to mean the requested
+  one. Contributed by @pkray2012 (#115).
 - Docs: the `block --json` example in `docs/json-schema.md` showed an empty `merkle_root`, which `block` has refused
   since 1.8.4. It is now the real output for the genesis block.
 
@@ -23,9 +26,6 @@ contradicts itself (a negative confirmed or total balance, an unconfirmed transa
 that pays a fee), is now refused (exit code `1`) instead of shown.
 
 ### Fixed
-- `tx`, `opreturn` and `inscription` refuse an API answer to `/tx` that has no `txid` field (exit code `1`), as they
-  already refused one that names a different transaction. Before, a missing `txid` was taken to mean the requested
-  one (#103).
 - `balance` and `address` refuse an API answer whose confirmed or total balance is negative (exit code `1`, with a
   message to try again) instead of showing a negative balance. A negative unconfirmed amount with a total of zero or
   more is still accepted. Contributed by @omarelshamy25x (#111).
