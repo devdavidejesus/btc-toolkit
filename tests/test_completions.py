@@ -45,7 +45,7 @@ def _bash_surface(commands: list[str]) -> dict:
     plain = set(re.findall(r'^\s*(\w+)\)\s+;;', text, re.M))
     flags = {name: base if name in plain else base | extra.get(name, extra["*"]) for name in commands}
     # Option labels of the case statement that completes the value of an option.
-    labels = re.findall(r"^\s*((?:--?[\w-]+\|?)+)\)", text, re.M)
+    labels = re.findall(r"^\s*(-{1,2}\w[\w-]*(?:\|-{1,2}\w[\w-]*)*)\)", text, re.M)
     networks = re.search(r'--network\)\s+COMPREPLY=\(\s*\$\(compgen -W "([^"]*)"', text).group(1).split()
     return {
         "top": {w for w in top if w.startswith("-")},
