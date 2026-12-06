@@ -14,6 +14,9 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
   unreachable API fails the checks one by one instead of running the job into its time limit with no output.
 
 ### Fixed
+- `tx`, `opreturn` and `inscription` refuse an API answer to `/tx` that has no `txid` field (exit code `1`), as they
+  already refused one that names a different transaction. Before, a missing `txid` was taken to mean the requested
+  one. Contributed by @pkray2012 (#115).
 - Docs: the `block --json` example in `docs/json-schema.md` showed an empty `merkle_root`, which `block` has refused
   since 1.8.4. It is now the real output for the genesis block.
 

@@ -73,7 +73,9 @@ def fetch_transaction(txid: str, network: str = "mainnet") -> dict[str, Any]:
         data = as_object(get_json(f"/tx/{txid}", network), "/tx")
     except NotFoundError as e:
         raise TransactionNotFoundError(f"Transaction not found: {txid}") from e
-    claimed = data.get("txid", txid)
+    if "txid" not in data:
+        raise MempoolAPIError("Unexpected response from /tx: it has no txid field")
+    claimed = data["txid"]
     if not isinstance(claimed, str) or claimed.lower() != txid:
         raise MempoolAPIError("Unexpected response from /tx: it describes a different transaction")
     return data
