@@ -477,11 +477,22 @@ class TestCliInterrupt(unittest.TestCase):
         with patch("btc_toolkit.cli._run", side_effect=KeyboardInterrupt), \
                 patch("sys.stderr", io.StringIO()), \
                 patch("btc_toolkit.cli.os.kill") as kill, \
-                patch("signal.signal"), \
+                patch("btc_toolkit.cli.signal.signal") as sig, \
                 patch("sys.exit") as exit_:
             cli.main()
+        sig.assert_called_once_with(signal.SIGINT, signal.SIG_DFL)  # without it the traceback returns in a terminal
         kill.assert_called_once_with(os.getpid(), signal.SIGINT)
         exit_.assert_called_once_with(130)
+
+    def test_main_normal_exit_is_unchanged(self):
+        with patch("btc_toolkit.cli._run", return_value=0), \
+                patch("btc_toolkit.cli.os.kill") as kill, \
+                patch("btc_toolkit.cli.signal.signal") as sig, \
+                patch("sys.exit") as exit_:
+            cli.main()
+        exit_.assert_called_once_with(0)
+        kill.assert_not_called()
+        sig.assert_not_called()
 
 
 if __name__ == "__main__":

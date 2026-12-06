@@ -1187,6 +1187,9 @@ def _add_network_and_json(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true", dest="json_output", help="Output as JSON.")
 
 
+EXIT_INTERRUPTED = 130  # Ctrl+C; no command returns it otherwise
+
+
 def run(argv: list[str] | None = None) -> int:
     """Main entry point. Returns an exit code."""
     # A stdout that is not UTF-8 (Windows with the output redirected, before Python 3.15) cannot encode the
@@ -1209,10 +1212,10 @@ def run(argv: list[str] | None = None) -> int:
         _error(f"Error: cannot write the output: {_terminal_safe(e.strerror or str(e))}")
         return 1
     except KeyboardInterrupt:
-        # Ctrl+C: end the line and stop without a traceback. Returning 130 (the only code no command returns
-        # otherwise) lets main() end the process by SIGINT, so a calling shell loop stops too.
+        # Ctrl+C: end the line and stop without a traceback. Returning 130 lets main() end the process by
+        # SIGINT, so a calling shell loop stops too.
         _error("")
-        return 130
+        return EXIT_INTERRUPTED
 
 
 def main() -> None:
@@ -1220,10 +1223,11 @@ def main() -> None:
     shell reports 130 and stops a loop. Only this function touches the signal state: run() can be called from a host
     program, which then gets 130 back instead of being killed."""
     code = run()
-    if code == 130 and os.name != "nt":  # 130 is returned only for Ctrl+C; Windows has no such signal exit
+    if code == EXIT_INTERRUPTED and os.name != "nt":  # Windows has no such signal exit
+        # Default handler first: a second Ctrl+C during the flush below also ends the process without a traceback.
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
         with contextlib.suppress(OSError, ValueError, AttributeError):  # keep what a batch already printed
             sys.stdout.flush()
-        signal.signal(signal.SIGINT, signal.SIG_DFL)
         os.kill(os.getpid(), signal.SIGINT)
     sys.exit(code)
 
