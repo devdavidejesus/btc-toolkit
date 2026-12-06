@@ -173,6 +173,8 @@ class TestParseAddress(unittest.TestCase):
         for bad in ("", "0OIl", "1" * 120, "1111"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 b58check_decode(bad)
+        with self.assertRaisesRegex(ValueError, "too long"):
+            b58check_decode("1" * 101)
         payload = bytes(21)
         self.assertEqual(b58check_decode(b58check_encode(payload)), payload)
         with self.assertRaisesRegex(ValueError, "version byte"):
@@ -211,6 +213,18 @@ class TestScripts(unittest.TestCase):
         self.assertEqual(parse_address(p2sh, "mainnet").address_type, "P2SH")
         self.assertTrue(script_address(bytes.fromhex("0014" + "00" * 20), "signet").startswith("tb1q"))
         self.assertIsNone(script_address(bytes.fromhex("0014" + "00" * 20), "custom"))
+
+    def test_p2pkh_and_p2sh_require_exact_endings(self):
+        # 25-byte script with P2PKH prefix (76a914) but wrong ending (88ad instead of 88ac)
+        bad_p2pkh = bytes.fromhex("76a914" + "11" * 20 + "88ad")
+        self.assertEqual(len(bad_p2pkh), 25)
+        self.assertEqual(script_type(bad_p2pkh), "nonstandard")
+        self.assertIsNone(script_address(bad_p2pkh, "mainnet"))
+        # 23-byte script with P2SH prefix (a914) but wrong ending (88 instead of 87)
+        bad_p2sh = bytes.fromhex("a914" + "11" * 20 + "88")
+        self.assertEqual(len(bad_p2sh), 23)
+        self.assertEqual(script_type(bad_p2sh), "nonstandard")
+        self.assertIsNone(script_address(bad_p2sh, "mainnet"))
 
 
 if __name__ == "__main__":
