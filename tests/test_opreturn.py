@@ -183,6 +183,17 @@ class TestDecodeEdges(unittest.TestCase):
                 self.assertRaises(TransactionNotFoundError):
             fetch_transaction("0" * 64)
 
+    def test_response_without_txid_is_an_api_error(self):
+        # #103: Mempool.space and Esplora always send txid, so an answer without it
+        # is not the transaction that was asked for.
+        from btc_toolkit.api import MempoolAPIError
+        from btc_toolkit.opreturn import fetch_transaction
+        with patch("btc_toolkit.opreturn.get_json", return_value={"vin": [], "vout": []}), \
+                self.assertRaises(MempoolAPIError) as ctx:
+            fetch_transaction("0" * 64)
+        self.assertIn("Unexpected response from /tx", str(ctx.exception))
+        self.assertIn("no txid", str(ctx.exception))
+
     def test_op_return_without_payload_is_reported(self):
         # A bare OP_RETURN, OP_RETURN OP_0 and a Runestone marker with no data are
         # still OP_RETURN outputs: reported with an empty payload, not skipped.

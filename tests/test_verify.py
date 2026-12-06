@@ -125,6 +125,17 @@ class TestVerify(unittest.TestCase):
         self.assertEqual(len(v.checks), 4)
         self.assertTrue(v.to_dict()["verified"])
 
+    def test_confirmed_status_without_block_hash_or_height_raises_api_error(self):
+        with _api(status={"confirmed": True, "block_height": 0}):
+            with self.assertRaisesRegex(MempoolAPIError, "'block_hash' is missing") as ctx:
+                verify_tx(GENESIS_TXID)
+            self.assertNotIsInstance(ctx.exception, VerificationError)
+
+        with _api(status={"confirmed": True, "block_hash": GENESIS_HASH}):
+            with self.assertRaisesRegex(MempoolAPIError, "confirmed without") as ctx:
+                verify_tx(GENESIS_TXID)
+            self.assertNotIsInstance(ctx.exception, VerificationError)
+
     def test_every_lie_is_caught(self):
         other_tx = decode_tx(parse_hex(GENESIS_TX))
         other_tx.locktime = 1

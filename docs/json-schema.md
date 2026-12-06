@@ -242,7 +242,7 @@ can be negative when mempool spends exceed mempool receipts; `confirmed` and
 ```json
 {
   "network": "mainnet",
-  "hash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "hash": "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f",
   "height": 0,
   "timestamp": 1231006505,
   "timestamp_utc": "2009-01-03 18:15:05 UTC",
@@ -250,13 +250,13 @@ can be negative when mempool spends exceed mempool receipts; `confirmed` and
   "size_bytes": 285,
   "size_mb": 0.0,
   "weight": 1140,
-  "version": 0,
-  "merkle_root": "",
+  "version": 1,
+  "merkle_root": "4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b",
   "previousblockhash": null,
   "nonce": 2083236893,
-  "bits": 0,
+  "bits": 486604799,
   "difficulty": 1,
-  "mediantime": 0
+  "mediantime": 1231006505
 }
 ```
 

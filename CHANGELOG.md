@@ -6,6 +6,18 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
 
 ## [Unreleased]
 
+### Changed
+- Docs: the README demos were re-recorded with 1.8.5.
+- CI: the weekly live smoke test gives each command two minutes and prints each result as it goes, so a slow or
+  unreachable API fails the checks one by one instead of running the job into its time limit with no output.
+
+### Fixed
+- `tx`, `opreturn` and `inscription` refuse an API answer to `/tx` that has no `txid` field (exit code `1`), as they
+  already refused one that names a different transaction. Before, a missing `txid` was taken to mean the requested
+  one. Contributed by @pkray2012 (#115).
+- Docs: the `block --json` example in `docs/json-schema.md` showed an empty `merkle_root`, which `block` has refused
+  since 1.8.4. It is now the real output for the genesis block.
+
 ## [1.8.5] — 2026-12-03
 
 More of the API's answers are checked, and two of the changes are community contributions. The `--json` output
