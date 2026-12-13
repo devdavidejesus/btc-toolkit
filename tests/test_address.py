@@ -31,14 +31,24 @@ class TestDetectAddressType(unittest.TestCase):
         self.assertEqual(detect_address_type(addr), "P2WPKH")
 
     def test_p2wsh(self):
-        # 62-char bech32 (script hash)
-        addr = "bc1q" + "a" * 58
+        # Real BIP 173 P2WSH test vector (62-char bech32)
+        addr = "bc1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3qccfmv3"
         self.assertEqual(len(addr), 62)
         self.assertEqual(detect_address_type(addr), "P2WSH")
 
     def test_p2tr(self):
-        addr = "bc1p" + "a" * 58
+        # Real BIP 350 P2TR test vector (62-char bech32m)
+        addr = "bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0"
         self.assertEqual(detect_address_type(addr), "P2TR")
+
+    def test_real_segwit_types_beyond_prefix_guess(self):
+        # Prefix-and-length fallback returns "unknown" for these; real decoding identifies them.
+        self.assertEqual(detect_address_type("bc1zw508d6qejxtdg4y5r3zarvaryvaxxpcs"), "witness_v2")
+        self.assertEqual(detect_address_type("bc1pfeessrawgf"), "P2A")
+
+    def test_fallback_guess_on_invalid_checksum(self):
+        self.assertEqual(detect_address_type("bc1q" + "a" * 58), "P2WSH")
+        self.assertEqual(detect_address_type("bc1p" + "a" * 58), "P2TR")
 
     def test_testnet_prefixes(self):
         self.assertEqual(detect_address_type("mzBc4XEFSdzCDcTxAgf6EZXgsZWpztRhef", "testnet"), "P2PKH")
