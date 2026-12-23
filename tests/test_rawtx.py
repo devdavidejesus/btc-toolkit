@@ -62,6 +62,15 @@ class TestDecode(unittest.TestCase):
         spaced = " ".join(GENESIS_TX[i:i + 64] for i in range(0, len(GENESIS_TX), 64)) + "\n"
         self.assertEqual(decode_tx(parse_hex(spaced)).txid, GENESIS_TXID)
 
+    def test_rbf_sequence_threshold(self):
+        base = decode_tx(parse_hex(BIP143_TX))
+        for sequence, expected in ((0xFFFFFFFD, True), (0xFFFFFFFE, False), (0xFFFFFFFF, False)):
+            with self.subTest(sequence=hex(sequence)):
+                for inp in base.inputs:
+                    inp.sequence = sequence
+                raw = _serialize(base.version, base.inputs, base.outputs, base.locktime, witness=True)
+                self.assertEqual(decode_tx(raw).is_rbf, expected)
+
     def test_malformed(self):
         cases = {
             "": "no raw",
