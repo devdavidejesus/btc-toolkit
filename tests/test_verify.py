@@ -235,6 +235,12 @@ class TestVerify(unittest.TestCase):
         txid = sha256d(raw)[::-1].hex()
         with _api(tx_hex=raw.hex()), self.assertRaisesRegex(VerificationError, "64-byte"):
             verify_tx(txid)
+        # The Merkle tree commits to the txid's bytes, which leave the witness out: with one, it is as ambiguous.
+        tx.inputs[0].witness = [b"\x01"]
+        raw = _serialize(tx.version, tx.inputs, tx.outputs, tx.locktime, witness=True)
+        self.assertEqual((len(raw), decode_tx(raw).txid), (69, txid))
+        with _api(tx_hex=raw.hex()), self.assertRaisesRegex(VerificationError, "64-byte"):
+            verify_tx(txid)
 
     def test_unconfirmed_and_unknown(self):
         with _api(status={"confirmed": False}), self.assertRaises(NotConfirmedError):

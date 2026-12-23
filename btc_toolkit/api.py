@@ -228,6 +228,7 @@ class _SameHostRedirectHandler(urllib.request.HTTPRedirectHandler):
         if new.scheme not in ("http", "https") or (old.scheme, new.scheme) == ("https", "http") \
                 or (new.hostname or "").lower() != (old.hostname or "").lower():
             raise MempoolAPIError(f"the API redirected to another location ({_safe_location(newurl)}): refused")
+        fp.close()  # urllib would read the redirect's own body whole, without the limits of _read_bounded
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
     def http_error_302(self, req: Any, fp: Any, code: int, msg: str, headers: Any) -> Any:
@@ -323,7 +324,7 @@ def _read_bounded(resp: Any) -> bytes:
     deadline = time.monotonic() + 2 * _TIMEOUT
     chunks: list[bytes] = []
     size = 0
-    while chunk := resp.read(65536):
+    while chunk := _read_chunk(resp):
         size += len(chunk)
         if size > MAX_RESPONSE_BYTES:
             raise MempoolAPIError(f"response larger than {MAX_RESPONSE_BYTES // (1024 * 1024)} MB")
@@ -334,6 +335,15 @@ def _read_bounded(resp: Any) -> bytes:
     if isinstance(left, int) and left > 0:  # the server closed the connection before sending all of it
         raise http.client.IncompleteRead(b"".join(chunks), left)
     return b"".join(chunks)
+
+
+def _read_chunk(resp: Any) -> bytes:
+    try:
+        return bytes(resp.read(65536))
+    except ValueError as e:
+        # http.client on a negative chunk size (newer Python releases raise IncompleteRead themselves).
+        # The CLI reports a ValueError as invalid user input.
+        raise http.client.HTTPException("malformed chunked response") from e
 
 
 def get_json(path: str, network: str = "mainnet") -> Any:

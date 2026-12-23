@@ -49,7 +49,7 @@ only lockfiles in the repository pin CI tools by hash). That means:
 - Supply-chain compromise via Python dependencies (there are none)
 - Hidden telemetry or data exfiltration (there is no outbound traffic except your queries)
 - Floating-point errors in balances and fee amounts (integer satoshis throughout; fee rates in sat/vB are decimal by nature)
-- Terminal escape sequences and invisible text hidden in on-chain text, API responses or input files (OP_RETURN messages, error messages and echoed input are printed with control and invisible format characters escaped; hashes from the API must be hex)
+- Terminal escape sequences and invisible text hidden in on-chain text, API responses or input files (OP_RETURN messages, error messages and echoed input are printed with control and invisible characters escaped, except the zero-width joiner and non-joiner and a single emoji or text presentation selector after a visible character; hashes from the API must be hex)
 - Crashes on malformed API responses (every field is type-checked: a wrong type is a clean error, exit code 1)
 - An empty, incompatible or inconsistent API response passing for real data (a missing required field, a negative
   amount, a fee that does not add up, or an answer that says it is about another transaction, address or block is an

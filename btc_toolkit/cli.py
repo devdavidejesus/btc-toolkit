@@ -59,6 +59,13 @@ _EXPLORER = {
 # Bidirectional-text controls can reorder what a terminal shows ("Trojan Source").
 # Zero-width joiner and non-joiner: they join emoji or shape Persian and Indic text, and hide nothing on their own.
 _JOINERS = {"\u200c", "\u200d"}
+# Characters that show nothing but that Unicode does not class as format characters (Cf): the combining grapheme
+# joiner, Hangul fillers, Khmer inherent vowels, Mongolian and other variation selectors, unassigned ignorables.
+_INVISIBLE = {"\u034f", "\u115f", "\u1160", "\u17b4", "\u17b5", "\u2065", "\u3164", "\uffa0",
+              *map(chr, range(0x180B, 0x1810)), *map(chr, range(0xFE00, 0xFE10)), *map(chr, range(0xFFF0, 0xFFF9)),
+              *map(chr, range(0xE0000, 0xE1000))}
+# Text and emoji presentation (as in "\u2764\ufe0f"): kept after a visible character, escaped in a run.
+_PRESENTATION = {"\ufe0e", "\ufe0f"}
 _BIDI_CONTROLS = {"\u061c", "\u200e", "\u200f", *map(chr, range(0x202A, 0x202F)), *map(chr, range(0x2066, 0x206A))}
 
 
@@ -96,18 +103,26 @@ def _terminal_safe(text: str) -> str:
     read with --file may come from someone else. Without this, such text could
     carry ANSI/OSC escape sequences (rewrite the screen, the window title,
     links), bidi controls that reorder what is displayed, or invisible format
-    characters (zero-width spaces, Unicode tag characters) that hide text from
-    the reader but not from a program reading the output. They are shown
-    escaped (\\x1b, \\u200b). The zero-width joiner and non-joiner, which join
-    emoji or shape Persian and Indic text, are kept. Used for on-chain text,
-    error messages and echoed input.
+    characters (zero-width spaces, Unicode tag characters, variation selectors)
+    that hide text from the reader but not from a program reading the output.
+    They are shown escaped (\\x1b, \\u200b). The zero-width joiner and
+    non-joiner, which join emoji or shape Persian and Indic text, are kept, and
+    so is a single text or emoji presentation selector after a visible
+    character. Used for on-chain text, error messages and echoed input.
     """
     return "".join(
-        ch.encode("unicode_escape").decode("ascii")
-        if (unicodedata.category(ch) in ("Cc", "Cf", "Cs", "Zl", "Zp") and ch not in _JOINERS) or ch in _BIDI_CONTROLS
-        else ch
-        for ch in text
+        ch.encode("unicode_escape").decode("ascii") if _hidden(ch, before) else ch
+        for before, ch in zip(" " + text, text, strict=False)
     )
+
+
+def _hidden(ch: str, before: str) -> bool:
+    """Whether `ch`, which follows `before`, controls the terminal or does not show."""
+    if ch in _JOINERS:
+        return False
+    if ch in _PRESENTATION:
+        return before.isspace() or before in _JOINERS or _hidden(before, "x") or before in _PRESENTATION
+    return unicodedata.category(ch) in ("Cc", "Cf", "Cs", "Zl", "Zp") or ch in _BIDI_CONTROLS or ch in _INVISIBLE
 
 
 # ──────────────────────────────────────────────────────────────────────
