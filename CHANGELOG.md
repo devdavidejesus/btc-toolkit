@@ -6,6 +6,9 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
 
 ## [Unreleased]
 
+### Changed
+- Docs: the README demos were re-recorded with 1.9.1.
+
 ## [1.9.1] — 2026-12-23
 
 Three fixes for hostile input: invisible text in on-chain messages, the size limit on redirects, and malformed HTTP
