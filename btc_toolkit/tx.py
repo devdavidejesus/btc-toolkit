@@ -232,6 +232,8 @@ def get_tx(txid: str, network: str = "mainnet", inputs: bool = False, outputs: b
 
     vin = field_objects(data, "vin", path)
     vout = field_objects(data, "vout", path)
+    if not vin or not vout:
+        raise MempoolAPIError(f"Unexpected response from {path}: transaction has no inputs or no outputs")
     status = field_object(data, "status", path)
 
     is_coinbase = bool(vin) and field_bool(vin[0], "is_coinbase", path)
