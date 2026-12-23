@@ -64,6 +64,16 @@ class _Server(http.server.BaseHTTPRequestHandler):
         elif prefix in redirects:
             code = int(prefix[-3:]) if prefix[-3:].isdigit() else 302
             self._send(code, headers=(("Location", redirects[prefix]),))
+        elif prefix == "bigredirect":  # a redirect announcing a body far above the limit, never sent
+            self.send_response(302)
+            self.send_header("Location", f"{here}/ok/{rest}")
+            self.send_header("Content-Length", str(10**12))
+            self.end_headers()
+        elif prefix == "negativechunk":
+            self.send_response(200)
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            self.wfile.write(b"-5\r\n{}")
         elif prefix == "truncated":  # announces 500 bytes, sends 14, closes
             self.send_response(200)
             self.send_header("Content-Length", "500")
@@ -99,6 +109,15 @@ class TestTransport(unittest.TestCase):
 
     def test_a_redirect_to_the_same_host_is_followed(self):
         self.assertEqual(self._fees_via("same"), FEES)
+
+    def test_the_body_of_a_redirect_is_not_read(self):
+        # urllib reads it whole, with no size limit: here that would fail, as the announced bytes never come.
+        self.assertEqual(self._fees_via("bigredirect"), FEES)
+
+    def test_a_malformed_chunk_is_an_api_error_not_bad_input(self):
+        # Newer Python releases refuse a negative chunk size themselves, as an incomplete read.
+        with self.assertRaisesRegex(MempoolAPIError, "malformed chunked response|IncompleteRead"):
+            self._fees_via("negativechunk")
 
     def test_a_redirect_elsewhere_is_refused(self):
         for prefix in ("otherhost", "ftp"):
@@ -363,6 +382,27 @@ class TestUnknownChainAndWording(unittest.TestCase):
         self.assertEqual(_terminal_safe(family), family)
         persian = "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645"  # the non-joiner shapes Persian words: kept
         self.assertEqual(_terminal_safe(persian), persian)
+
+    def test_invisible_characters_outside_the_format_category_are_shown_escaped(self):
+        from btc_toolkit.cli import _terminal_safe
+        # "hi", then "pay me" written in variation selectors: on screen it would be just "hi".
+        hidden = bytes.fromhex("6869f3a085a0f3a08591f3a085a9f3a08490f3a0859df3a08595").decode()
+        self.assertEqual(_terminal_safe(hidden), "hi\\U000e0160\\U000e0151\\U000e0169\\U000e0110\\U000e015d\\U000e0155")
+        for code in (0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180B, 0x180F, 0x2065, 0x3164, 0xFE00, 0xFE0D, 0xFFA0,
+                     0xFFF0, 0xFFF8, 0xE0000, 0xE0100, 0xE01EF, 0xE0FFF):
+            with self.subTest(code=hex(code)):
+                shown = _terminal_safe(f"a{chr(code)}b")
+                self.assertEqual(shown, "a" + chr(code).encode("unicode_escape").decode() + "b")
+
+    def test_a_presentation_selector_is_kept_only_after_a_visible_character(self):
+        from btc_toolkit.cli import _terminal_safe
+        for text in ("\u2764\ufe0f", "1\ufe0f\u20e3", "\u2764\ufe0f\u200d\U0001F525", "\u260e\ufe0e ok"):
+            with self.subTest(text=ascii(text)):
+                self.assertEqual(_terminal_safe(text), text)
+        self.assertEqual(_terminal_safe("a\ufe0f\ufe0e\ufe0f"), "a\ufe0f\\ufe0e\\ufe0f")
+        for before in ("", " ", "\n", "\u200b", "\u200d", "\U000e0100"):
+            with self.subTest(before=ascii(before)):
+                self.assertTrue(_terminal_safe(before + "\ufe0f").endswith("\\ufe0f"))
 
 
 class TestOutputStreams(unittest.TestCase):

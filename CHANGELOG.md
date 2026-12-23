@@ -6,8 +6,26 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
 
 ## [Unreleased]
 
+## [1.9.1] — 2026-12-23
+
+Three fixes for hostile input: invisible text in on-chain messages, the size limit on redirects, and malformed HTTP
+responses. The `--json` output and the exit codes keep their meaning.
+
 ### Changed
+- Tests: `detect_address_type` is tested with real P2WSH, P2TR, P2A and witness v2 addresses, `script_type` with wrong
+  P2PKH and P2SH endings, and the base58 length limit by its message. Contributed by @iyazici00 (#124).
+- Tests: `verify` is tested with a SegWit transaction that is 64 bytes long without its witness (CVE-2017-12842).
 - Docs: the README demos were re-recorded with 1.9.0.
+
+### Fixed
+- Terminal: characters that show nothing but that Unicode does not class as format characters (variation selectors,
+  Hangul fillers and others) are now shown escaped in on-chain text, API responses and echoed input. A whole message
+  could be hidden in them after a visible one. A single emoji or text presentation selector after a visible character is
+  kept.
+- API: the body of a redirect is no longer read. It was read whole, outside the 32 MB limit on a response, so a hostile
+  API could fill the memory.
+- API: a response with a negative chunk size is an API error (exit code `1`) on every Python release. On those whose
+  `http.client` does not refuse it, it was reported as invalid input (exit code `2`), or ended `fees` with a traceback.
 
 ## [1.9.0] — 2026-12-06
 
@@ -527,7 +545,8 @@ First stable release: `opreturn`, `balance`, `fees`, `block`, `utxo` — the ori
 - 0.4.0 — block explorer · 0.3.0 — fee estimator · 0.2.0 — balance checker and unified CLI.
 - Phase 1 (untagged) — OP_RETURN reader.
 
-[Unreleased]: https://github.com/devdavidejesus/btc-toolkit/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/devdavidejesus/btc-toolkit/compare/v1.9.1...HEAD
+[1.9.1]: https://github.com/devdavidejesus/btc-toolkit/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/devdavidejesus/btc-toolkit/compare/v1.8.5...v1.9.0
 [1.8.5]: https://github.com/devdavidejesus/btc-toolkit/compare/v1.8.4...v1.8.5
 [1.8.4]: https://github.com/devdavidejesus/btc-toolkit/compare/v1.8.3...v1.8.4

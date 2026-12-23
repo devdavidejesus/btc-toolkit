@@ -244,6 +244,15 @@ class TestLowLevelNetworkFailures(unittest.TestCase):
             get_json("/x")
         self.assertEqual(mock_open.call_count, 3)
 
+    @patch("btc_toolkit.api.time.sleep")
+    @patch("btc_toolkit.api._urlopen")
+    def test_a_value_error_while_reading_is_an_api_error(self, mock_open, mock_sleep):
+        # What http.client raises on a negative chunk size, in the Python releases that do not check it.
+        mock_open.return_value = _ok_response()
+        mock_open.return_value.read.side_effect = ValueError("read length must be non-negative")
+        with self.assertRaisesRegex(MempoolAPIError, "malformed chunked response"):
+            get_json("/x")
+
     @patch("btc_toolkit.api._urlopen")
     def test_non_json_body_is_api_error_not_value_error(self, mock_open):
         # A ValueError would be reported by the CLI as invalid *user input* (exit 2).
