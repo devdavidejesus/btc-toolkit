@@ -237,6 +237,60 @@ def parse_address(address: str, network: str = "custom") -> ParsedAddress:
 
 # ── scripts ─────────────────────────────────────────────────────────────
 
+def _is_pubkey(key: bytes) -> bool:
+    """Return True if `key` is a 33-byte compressed or 65-byte uncompressed/hybrid public key."""
+    return (len(key) == 33 and key[0] in (0x02, 0x03)) or (len(key) == 65 and key[0] in (0x04, 0x06, 0x07))
+
+
+def _read_small_int(script: bytes, pos: int) -> tuple[int, int] | None:
+    """Read a multisig threshold/key count (1..20) at `pos`, returning (value, next_pos) or None."""
+    if pos >= len(script):
+        return None
+    op = script[pos]
+    if 0x51 <= op <= 0x60:
+        return op - 0x50, pos + 1
+    if op == 0x01 and pos + 1 < len(script) and 17 <= script[pos + 1] <= 20:
+        return script[pos + 1], pos + 2
+    return None
+
+
+def _is_multisig(script: bytes) -> bool:
+    """Match bare multisig scripts: m <pubkey>... n OP_CHECKMULTISIG with 1 <= m <= n <= 20."""
+    if len(script) < 37 or script[-1] != 0xAE:
+        return False
+    parsed_m = _read_small_int(script, 0)
+    if parsed_m is None:
+        return False
+    m, pos = parsed_m
+    keys = 0
+    end = len(script) - 1
+    while pos < end and script[pos] in (33, 65, 0x4C, 0x4D, 0x4E):
+        op = script[pos]
+        pos += 1
+        # Core allows non-minimal data pushes for pubkeys; only m and n are minimal.
+        width = {0x4C: 1, 0x4D: 2, 0x4E: 4}.get(op, 0)
+        if width:
+            if pos + width > end:
+                return False
+            key_len = int.from_bytes(script[pos : pos + width], "little")
+            pos += width
+        else:
+            key_len = op
+        if key_len not in (33, 65) or pos + key_len > end:
+            return False
+        if not _is_pubkey(script[pos : pos + key_len]):
+            return False
+        keys += 1
+        if keys > 20:
+            return False
+        pos += key_len
+    parsed_n = _read_small_int(script, pos)
+    if parsed_n is None:
+        return False
+    n_keys, next_pos = parsed_n
+    return next_pos == end and n_keys == keys and 1 <= m <= n_keys
+
+
 def script_type(script: bytes) -> str:
     """Name the standard pattern of a scriptPubKey, or 'nonstandard'."""
     n = len(script)
@@ -252,9 +306,9 @@ def script_type(script: bytes) -> str:
         return witness_type(version, program)
     if n and script[0] == 0x6A:
         return "OP_RETURN"
-    if (n == 35 and script[0] == 33 or n == 67 and script[0] == 65) and script[-1] == 0xAC:
+    if (n == 35 and script[0] == 33 or n == 67 and script[0] == 65) and script[-1] == 0xAC and _is_pubkey(script[1:-1]):
         return "P2PK"
-    if n >= 37 and 0x51 <= script[0] <= 0x60 and script[-1] == 0xAE and 0x51 <= script[-2] <= 0x60:
+    if _is_multisig(script):
         return "multisig"
     return "nonstandard"
 

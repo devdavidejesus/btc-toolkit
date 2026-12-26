@@ -231,6 +231,61 @@ class TestScripts(unittest.TestCase):
         self.assertEqual(script_type(bad_p2sh), "nonstandard")
         self.assertIsNone(script_address(bad_p2sh, "mainnet"))
 
+    def test_p2pk_and_multisig_validate_pubkeys_and_counts(self):
+        k33 = bytes([0x02]) + b"\x11" * 32
+        k65 = bytes([0x04]) + b"\x22" * 64
+        # Ordinary P2PK (33 and 65 bytes) keep their names, invalid key prefix is nonstandard.
+        self.assertEqual(script_type(bytes([33]) + k33 + b"\xac"), "P2PK")
+        self.assertEqual(script_type(bytes([65]) + k65 + b"\xac"), "P2PK")
+        self.assertEqual(
+            script_type(bytes.fromhex("212e0f07e2e7f781a7398c8989af73f3d9d039ec74410d1d496b484ea0c1c730498fac")),
+            "nonstandard",
+        )
+        # Ordinary 1-of-1, 2-of-3, 1-of-17, and 1-of-20 multisig keep their names.
+        self.assertEqual(script_type(b"\x51" + bytes([33]) + k33 + b"\x51\xae"), "multisig")
+        self.assertEqual(script_type(b"\x52" + (bytes([33]) + k33) * 3 + b"\x53\xae"), "multisig")
+        self.assertEqual(script_type(b"\x51" + (bytes([33]) + k33) * 17 + b"\x01\x11\xae"), "multisig")
+        self.assertEqual(script_type(b"\x51" + (bytes([33]) + k33) * 20 + b"\x01\x14\xae"), "multisig")
+        # 13-of-1 (m > n) and truncated scripts are nonstandard and never raise.
+        self.assertEqual(
+            script_type(bytes.fromhex("5d210200caecf46eb927e6a3968b13b5ec6da6a2a00a35ad04f392a3adc39f680e68a851ae")),
+            "nonstandard",
+        )
+        # Hybrid keys and OP_PUSHDATA pushes are valid; each refused script below has one thing wrong.
+        push33, push65 = b"\x21" + k33, b"\x41" + k65
+        hybrid = b"\x41\x07" + b"\x22" * 64
+        self.assertEqual(script_type(b"\x51" + push33 + push65 + hybrid + b"\x53\xae"), "multisig")
+        self.assertEqual(script_type(b"\x41\x06" + b"\x22" * 64 + b"\xac"), "P2PK")
+        self.assertEqual(script_type(b"\x21\x03" + b"\x11" * 32 + b"\xac"), "P2PK")
+        self.assertEqual(script_type(b"\x60" + push33 * 16 + b"\x60\xae"), "multisig")
+        for op, width in ((0x4C, 1), (0x4D, 2), (0x4E, 4)):
+            for key in (k33, k65):
+                with self.subTest(op=op, key_length=len(key)):
+                    push = bytes([op]) + len(key).to_bytes(width, "little")
+                    self.assertEqual(script_type(b"\x51" + push + key + b"\x51\xae"), "multisig")
+            # A valid leading key keeps short incomplete pushes out of witness-program detection.
+            prefix = b"\x51" + push65
+            for length_bytes in (b"\x21" * (width - 1), (34).to_bytes(width, "little")):
+                with self.subTest(op=op, length_bytes=length_bytes):
+                    self.assertEqual(script_type(prefix + bytes([op]) + length_bytes + b"\xae"), "nonstandard")
+            push = bytes([op]) + len(k33).to_bytes(width, "little")
+            self.assertEqual(script_type(prefix + push + k33[:-1] + b"\xae"), "nonstandard")
+        for name, script in {
+            "65-byte key with a wrong prefix": b"\x41\x05" + b"\x22" * 64 + b"\xac",
+            "multisig key with a wrong prefix": b"\x51\x21\x05" + b"\x11" * 32 + b"\x51\xae",
+            "m is an opcode above OP_16": b"\x61" + push33 * 17 + b"\x01\x11\xae",
+            "n is not the number of keys": b"\x51" + push33 * 2 + b"\x53\xae",
+            "n is not a minimal push": b"\x51" + push33 * 2 + b"\x01\x02\xae",
+            "21 keys": b"\x51" + push33 * 21 + b"\x01\x15\xae",
+            "an opcode after n": b"\x51" + push33 + b"\x51\x61\xae",
+            "no OP_CHECKMULTISIG at the end": b"\x51" + push33 + b"\x51\xaf",
+        }.items():
+            with self.subTest(name):
+                self.assertEqual(script_type(script), "nonstandard")
+        truncated = b"\x51" + (bytes([33]) + k33) * 2 + b"\x52\xae"
+        for cut in range(len(truncated)):
+            self.assertNotEqual(script_type(truncated[:cut]), "multisig")
+
 
 if __name__ == "__main__":
     unittest.main()

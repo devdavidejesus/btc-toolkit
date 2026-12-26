@@ -12,6 +12,7 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
 ### Fixed
 - `tx`: reject transactions with empty `vin` or `vout` as `MempoolAPIError`.
 - `inscription`: reject non-list `witness` values (including `0`, `false`, `""`, `{}`) as `MempoolAPIError`.
+- `encoding`: validate public key prefixes and bare multisig `m`/`n` counts (up to 20 keys) in `script_type`.
 
 ## [1.9.1] — 2026-12-23
 
