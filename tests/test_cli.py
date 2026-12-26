@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 
 from btc_toolkit import cli
 from btc_toolkit.api import set_api_base, set_timeout
+from tests.raw import raw_hex, raw_tx
 
 TXID = "f4ac7abcb689df30ec5e8d829733622f389ca91367c47b319bc582e653cd8cab"
 ADDR = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"
@@ -105,9 +106,9 @@ class TestCliJsonPaths(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out)["utxo_count"], 1)
 
-    @patch("btc_toolkit.opreturn.fetch_transaction")
+    @patch("btc_toolkit.opreturn.fetch_raw_transaction")
     def test_opreturn_json(self, m):
-        m.return_value = TX_DATA
+        m.return_value = raw_tx("6a22" + "00" * 34)
         code, out = _run(["opreturn", TXID, "--json"])
         self.assertEqual(code, 0)
         json.loads(out)
@@ -369,8 +370,8 @@ class TestBatchSurvivesNetworkFailure(unittest.TestCase):
     def test_batch_continues_after_a_failed_item(self):
         import http.client
         from unittest.mock import MagicMock, patch as _patch
-        good = {"txid": "b" * 64, "vin": [], "vout": [{"scriptpubkey_type": "op_return",
-                "scriptpubkey_asm": "OP_RETURN OP_PUSHBYTES_2 6869", "scriptpubkey": "6a026869"}]}
+        good = raw_hex("6a026869")
+        good_txid = raw_tx("6a026869").txid
         calls = {"n": 0}
 
         def fake_urlopen(req, timeout=None):
@@ -378,7 +379,7 @@ class TestBatchSurvivesNetworkFailure(unittest.TestCase):
             if "a" * 64 in req.full_url:
                 raise http.client.RemoteDisconnected("closed")
             resp = MagicMock()
-            resp.read.side_effect = io.BytesIO(json.dumps(good).encode()).read
+            resp.read.side_effect = io.BytesIO(good.encode()).read
             resp.__enter__ = lambda s: s
             resp.__exit__ = MagicMock(return_value=False)
             return resp
@@ -386,7 +387,7 @@ class TestBatchSurvivesNetworkFailure(unittest.TestCase):
         buf = io.StringIO()
         with _patch("btc_toolkit.api._urlopen", side_effect=fake_urlopen), \
                 _patch("btc_toolkit.api.time.sleep"), \
-                _patch("sys.stdin", io.StringIO(f"{'a' * 64}\n{'b' * 64}\n")), \
+                _patch("sys.stdin", io.StringIO(f"{'a' * 64}\n{good_txid}\n")), \
                 redirect_stdout(buf):
             code = cli.run(["opreturn", "-", "--json"])
         lines = [json.loads(x) for x in buf.getvalue().splitlines() if x.strip()]

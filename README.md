@@ -65,7 +65,7 @@ Every command, option and example: [**command reference**](https://github.com/de
 
 - **Offline, nothing sent:** `validate`, and `decode` given a raw transaction, work only from the bytes you give them.
 - **Checked by computation:** `verify` recomputes the txid, the Merkle root and the proof of work instead of taking
-  the API's "confirmed" on faith.
+  the API's "confirmed" on faith. `opreturn` reads its messages from the raw transaction, which must hash to the txid.
 - **Reported by the API:** the other commands show what a Mempool API says — mempool.space by default, or
   [your own instance](https://github.com/devdavidejesus/btc-toolkit/blob/main/docs/commands.md#use-your-own-mempool-instance) on your own node with `--api-url`, so no
   third party sees your queries. An answer that says it is about an address, block or transaction other than the one

@@ -1,7 +1,6 @@
 # Using btc-toolkit as a Python library
 
-Every command is available as a plain, typed function (for `decode --txid`, see
-below). The package ships a `py.typed` marker and is checked with
+Every command is available as a plain, typed function. The package ships a `py.typed` marker and is checked with
 `mypy --strict` in CI, so your type checker sees real types — not `Any`.
 
 ```bash
@@ -43,11 +42,8 @@ addresses from the API (if valid), and `verify_tx` always reports weak work. Aft
 | `btc_toolkit.verify.verify_tx(txid, network="mainnet")` | `Verification` — raises `VerificationError` when a check fails. **Returning normally does not mean the proof is strong:** check `v.work == "strong"` (see [Errors](#errors)) |
 | `btc_toolkit.inscription.get_inscriptions(txid, network="mainnet")` | `list[Envelope]` |
 | `btc_toolkit.rawtx.decode_tx(raw: bytes, network="mainnet")` | `DecodedTx` (offline; `rawtx.parse_hex(text)` turns hex into bytes) |
+| `btc_toolkit.opreturn.fetch_raw_transaction(txid, network="mainnet")` | `DecodedTx`, what `decode --txid` shows. Raises `MempoolAPIError` if the raw transaction does not hash to `txid`, which does not cover the witness |
 | `btc_toolkit.encoding.parse_address(address, network="custom")` | `ParsedAddress` (offline, checksum verified; raises `ValueError`) |
-
-`decode --txid` has no function of its own: fetch the bytes with `btc_toolkit.api.get_text(f"/tx/{txid}/hex",
-network)`, decode them with `rawtx.decode_tx(rawtx.parse_hex(text), network)`, and compare the result's `.txid` (lowercase hex)
-with the txid you asked for.
 
 ## Result types
 
