@@ -114,6 +114,19 @@ class TestTxDetails(unittest.TestCase):
         self.assertEqual((i.script_type, i.address, i.is_coinbase), ("coinbase", None, True))
         self.assertIn("coinbase", out)
 
+    def test_input_rbf_marker_boundary(self):
+        for sequence, expect_marker in ((0xFFFFFFFD, True), (0xFFFFFFFE, False)):
+            with self.subTest(sequence=hex(sequence)):
+                tx = _tx()
+                tx["vin"][0]["sequence"] = sequence
+                with patch("btc_toolkit.tx.fetch_transaction", return_value=tx):
+                    code, out, _ = _run(["tx", TXID, "--inputs"])
+                self.assertEqual(code, 0)
+                if expect_marker:
+                    self.assertIn("· RBF", out)
+                else:
+                    self.assertNotIn("· RBF", out)
+
 
 class TestOpReturnProtocols(unittest.TestCase):
     def tag(self, script_hex, asm, coinbase=False):
