@@ -143,6 +143,68 @@ class TestGetTx(unittest.TestCase):
                 with self.assertRaisesRegex(MempoolAPIError, "no inputs or no outputs"):
                     get_tx(TXID)
 
+    @patch("btc_toolkit.tx.fetch_transaction")
+    def test_coinbase_prevout_must_be_missing_null_or_object(self, mock_fetch):
+        base_coinbase = {
+            "txid": TXID,
+            "version": 1,
+            "locktime": 0,
+            "size": 285,
+            "weight": 1140,
+            "fee": 0,
+            "vout": [{"value": 5_000_000_000}],
+            "status": {"confirmed": True, "block_height": 0, "block_time": 1231006505},
+        }
+        for valid_vin in (
+            {"is_coinbase": True, "sequence": 0xFFFFFFFF},
+            {"is_coinbase": True, "sequence": 0xFFFFFFFF, "prevout": None},
+        ):
+            with self.subTest(valid_vin=valid_vin):
+                mock_fetch.return_value = {**base_coinbase, "vin": [valid_vin]}
+                tx = get_tx(TXID, inputs=True)
+                self.assertTrue(tx.is_coinbase)
+                self.assertEqual(tx.total_input, 0)
+        for bad_prevout in ("", 0, False, []):
+            with self.subTest(bad_prevout=bad_prevout):
+                mock_fetch.return_value = {
+                    **base_coinbase,
+                    "vin": [{"is_coinbase": True, "sequence": 0xFFFFFFFF, "prevout": bad_prevout}],
+                }
+                with self.assertRaisesRegex(MempoolAPIError, "'prevout' is not an object"):
+                    get_tx(TXID)
+
+    @patch("btc_toolkit.tx.get_json", return_value=[{"spent": False}, {"spent": False}])
+    @patch("btc_toolkit.tx.fetch_transaction")
+    def test_scriptpubkey_rejects_whitespace(self, mock_fetch, _mock_outspends):
+        for bad_hex in ("51 ae", "51\nae", " 51"):
+            with self.subTest(where="inputs", hex=bad_hex):
+                tx_data = {
+                    **CONFIRMED_TX,
+                    "vin": [
+                        {
+                            "txid": "ab" * 32,
+                            "vout": 0,
+                            "is_coinbase": False,
+                            "sequence": 0xFFFFFFFF,
+                            "prevout": {"value": 100_000, "scriptpubkey": bad_hex},
+                        },
+                    ],
+                }
+                mock_fetch.return_value = tx_data
+                with self.assertRaisesRegex(MempoolAPIError, "'scriptpubkey' is not hex"):
+                    get_tx(TXID, inputs=True)
+            with self.subTest(where="outputs", hex=bad_hex):
+                tx_data = {
+                    **CONFIRMED_TX,
+                    "vout": [
+                        {"value": 60_000, "scriptpubkey": bad_hex},
+                        {"value": 38_500, "scriptpubkey": "51"},
+                    ],
+                }
+                mock_fetch.return_value = tx_data
+                with self.assertRaisesRegex(MempoolAPIError, "'scriptpubkey' is not hex"):
+                    get_tx(TXID, outputs=True)
+
 
 if __name__ == "__main__":
     unittest.main()
