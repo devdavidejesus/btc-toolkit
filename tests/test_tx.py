@@ -3,6 +3,7 @@
 import unittest
 from unittest.mock import patch
 
+from btc_toolkit.api import MempoolAPIError
 from btc_toolkit.tx import get_tx
 
 TXID = "f" * 64
@@ -131,6 +132,16 @@ class TestGetTx(unittest.TestCase):
     def test_invalid_txid_raises(self):
         with self.assertRaises(ValueError):
             get_tx("nope")
+
+    @patch("btc_toolkit.tx.fetch_transaction")
+    def test_empty_vin_or_vout_raises_api_error(self, mock_fetch):
+        for field in ("vin", "vout"):
+            with self.subTest(field=field):
+                bad = dict(CONFIRMED_TX)
+                bad[field] = []
+                mock_fetch.return_value = bad
+                with self.assertRaisesRegex(MempoolAPIError, "no inputs or no outputs"):
+                    get_tx(TXID)
 
 
 if __name__ == "__main__":

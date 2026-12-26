@@ -238,7 +238,9 @@ def get_inscriptions(txid: str, network: str = "mainnet") -> list[Envelope]:
     for index, vin in enumerate(field_objects(data, "vin", path)):
         if field_bool(vin, "is_coinbase", path):
             continue
-        witness = vin.get("witness") or []
+        witness = vin.get("witness")
+        if witness is None:
+            witness = []
         if not isinstance(witness, list) or not all(isinstance(w, str) for w in witness):
             raise MempoolAPIError(f"Unexpected response from {path}: 'witness' is not a list of hex strings")
         try:
