@@ -151,6 +151,9 @@ An OP_RETURN output that carries no data — a bare `OP_RETURN`, `OP_RETURN OP_0
 Runestone marker with nothing after it — is listed with `"raw_hex": ""`,
 `"decoded_text": null` and `"size_bytes": 0`.
 
+The outputs are read from the raw transaction, which must hash to `txid`; if it does not, the answer is an
+error (exit code `1`).
+
 `protocol` names a known marker by its prefix: `"runes"` (a Runestone,
 `OP_RETURN OP_13`), `"omni"` (a payload starting with the ASCII bytes `omni` —
 which a text message can also start with), `"witness_commitment"` (the BIP 141

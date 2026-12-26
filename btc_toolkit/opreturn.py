@@ -1,14 +1,15 @@
 """
 OP_RETURN decoder.
 
-Fetches a transaction from the Mempool.space API and extracts
-human-readable messages from its OP_RETURN outputs.
+Fetches a raw transaction from the Mempool.space API, checks that it hashes to
+the txid asked for, and extracts human-readable messages from its OP_RETURN outputs.
 """
 
 from dataclasses import dataclass
 
 from typing import Any
-from .api import get_json, as_object, field_bool, field_objects, field_str, NotFoundError, MempoolAPIError
+from .api import get_json, get_text, as_object, NotFoundError, MempoolAPIError
+from .rawtx import DecodedTx, decode_tx, parse_hex
 
 # OP_RETURN opcode
 OP_RETURN_HEX = "6a"
@@ -48,7 +49,6 @@ _WITNESS_COMMITMENT = "6a24aa21a9ed"  # BIP 141: the coinbase output committing 
 
 def _protocol(script_hex: str, payload: bytes, coinbase: bool) -> str | None:
     """Name the protocol an OP_RETURN belongs to by its marker (a prefix). Only tags; decodes nothing."""
-    script_hex = script_hex.lower()
     if script_hex.startswith(_RUNESTONE):
         return "runes"
     if coinbase and script_hex.startswith(_WITNESS_COMMITMENT):
@@ -79,6 +79,26 @@ def fetch_transaction(txid: str, network: str = "mainnet") -> dict[str, Any]:
     if not isinstance(claimed, str) or claimed.lower() != txid:
         raise MempoolAPIError("Unexpected response from /tx: it describes a different transaction")
     return data
+
+
+def fetch_raw_transaction(txid: str, network: str = "mainnet") -> DecodedTx:
+    """
+    Fetch a raw transaction and check that it hashes to `txid`.
+
+    The txid commits to every input and output, so the API cannot alter them. It does not commit to the witness.
+    """
+    txid = _validate_txid(txid)
+    try:
+        text = get_text(f"/tx/{txid}/hex", network)
+    except NotFoundError as e:
+        raise TransactionNotFoundError(f"Transaction not found: {txid}") from e
+    try:
+        tx = decode_tx(parse_hex(text), network)
+    except ValueError as e:
+        raise MempoolAPIError(f"the raw transaction from the API does not decode: {e}") from None
+    if tx.txid != txid:
+        raise MempoolAPIError(f"the raw transaction from the API hashes to {tx.txid}, not to {txid}")
+    return tx
 
 
 def _is_hex(s: str) -> bool:
@@ -173,15 +193,12 @@ def decode_op_return(txid: str, network: str = "mainnet") -> list[OPReturnData]:
     OP_RETURN or a Runestone marker with nothing after it.
     """
     txid = _validate_txid(txid)  # results carry the normalized (lowercase) txid
-    tx_data = fetch_transaction(txid, network)
-    vin = field_objects(tx_data, "vin", "/tx")
-    coinbase = bool(vin) and field_bool(vin[0], "is_coinbase", "/tx")
+    tx = fetch_raw_transaction(txid, network)
+    coinbase = tx.inputs[0].is_coinbase
     results = []
 
-    for i, vout in enumerate(field_objects(tx_data, "vout", "/tx")):
-        script_hex = field_str(vout, "scriptpubkey", "/tx").lower()
-        if not _is_hex(script_hex):
-            raise MempoolAPIError(f"Unexpected response from /tx: output {i} has a malformed scriptpubkey")
+    for i, out in enumerate(tx.outputs):
+        script_hex = out.script.hex()
         if not script_hex.startswith(OP_RETURN_HEX):
             continue
 

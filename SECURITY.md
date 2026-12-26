@@ -18,6 +18,8 @@ important — what it does not.
 - Some checks do not depend on the API at all: `validate` and `decode` work
   offline, and `verify` recomputes a transaction's Merkle proof and its block's
   proof of work from raw bytes instead of trusting the API's "confirmed".
+  `opreturn` and `decode --txid` read a raw transaction only if it hashes to
+  the txid asked for.
 - Prints results. That's it.
 
 ## What it does NOT do
