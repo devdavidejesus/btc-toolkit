@@ -129,7 +129,7 @@ class TestGetTx(unittest.TestCase):
                 bad = dict(CONFIRMED_TX)
                 bad[field] = []
                 mock_fetch.return_value = bad
-                with self.assertRaises(MempoolAPIError):
+                with self.assertRaisesRegex(MempoolAPIError, "no inputs or no outputs"):
                     get_tx(TXID)
 
 

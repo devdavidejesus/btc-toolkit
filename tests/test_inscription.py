@@ -176,12 +176,16 @@ class TestInscriptionCli(unittest.TestCase):
 
     def test_witness_must_be_list_unless_missing_or_null(self):
         for valid in ({"is_coinbase": False}, {"is_coinbase": False, "witness": None}):
-            with self.subTest(valid=valid), patch("btc_toolkit.inscription.fetch_transaction", return_value={"vin": [valid]}):
+            with self.subTest(valid=valid), patch(
+                "btc_toolkit.inscription.fetch_transaction", return_value={"vin": [valid]}
+            ):
                 self.assertEqual(get_inscriptions(TXID), [])
         for bad in (0, False, "", {}):
-            with self.subTest(bad=bad), patch("btc_toolkit.inscription.fetch_transaction", return_value={"vin": [{"is_coinbase": False, "witness": bad}]}):
-                with self.assertRaises(MempoolAPIError):
-                    get_inscriptions(TXID)
+            data = {"vin": [{"is_coinbase": False, "witness": bad}]}
+            with self.subTest(bad=bad), patch(
+                "btc_toolkit.inscription.fetch_transaction", return_value=data
+            ), self.assertRaises(MempoolAPIError):
+                get_inscriptions(TXID)
 
 
 if __name__ == "__main__":
