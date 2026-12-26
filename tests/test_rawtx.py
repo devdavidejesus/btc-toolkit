@@ -2,7 +2,7 @@
 
 import unittest
 
-from btc_toolkit.rawtx import _serialize, decode_tx, parse_hex
+from btc_toolkit.rawtx import _Reader, _serialize, _varint, decode_tx, parse_hex
 
 # The genesis block's coinbase: its txid is known independently of this code.
 GENESIS_TX = (
@@ -24,6 +24,28 @@ BIP143_TX = (
     "11000000"
 )
 
+# A 2-of-3 P2SH spend in block 383000. Its scriptSig is 253 bytes, the shortest whose length takes 3 bytes.
+P2SH_TX = (
+    "01000000016fb6761be41111a6cf74f66036e9ed34c5f6b8b62f5627acb16a85792c49d3c91f000000fdfd0000473044022021fe515a8b58"
+    "13a2dff7c4629cb873e6d8e0d39aa6396bd98fb9e18e317206c302200fea83e90e28f83adaea80e9405661ea1ae383e8baa371058c4518f7"
+    "b18999ec01483045022100e87d7b3ddacbc32f9311055a0b513d31755c9d9f5731203704f225b628093db702202a948611ec7ab63fb3210c"
+    "3dbc109942b8f957a8814230bfeb04b491e0a12ab5014c69522103dae470ef5bfe3d1e598c5feb682b8bec05eeafbde49ad6830d20487a7f"
+    "a89e1f21024fe8087cc66f4036a2347582b73472944b360fa0481f0b0c14192c9e6461acd42102bd99bb280eb4d13b557ee4f5353ba9b56b"
+    "54904e3057c67644197745001af38d53aeffffffff02dcf005000000000017a914e7ed374a5f848005b8d92c67eb75301d6fdd688d87d3c3"
+    "f5050000000017a914abfeccd572cda3e1f0adfbb17e6a568296569e2a8700000000"
+)
+P2SH_TXID = "c7ffa6d09f0f1bb22d6b11c1f008bd85e9ac7429ed7a50ef7c88427be5b6b7eb"
+
+# Each side of every bound of the compact size encoding (Bitcoin's CompactSize).
+COMPACT_SIZES = {
+    252: "fc",
+    253: "fdfd00",
+    0xFFFF: "fdffff",
+    0x10000: "fe00000100",
+    0xFFFFFFFF: "feffffffff",
+    0x100000000: "ff0000000001000000",
+}
+
 
 class TestDecode(unittest.TestCase):
     def test_genesis_coinbase(self):
@@ -36,6 +58,27 @@ class TestDecode(unittest.TestCase):
         self.assertEqual((tx.outputs[0].value, tx.outputs[0].script_type), (50 * 10**8, "P2PK"))
         self.assertEqual((tx.size, tx.weight, tx.vsize), (204, 816, 204))
         self.assertFalse(tx.is_rbf)
+
+    def test_long_script_sig(self):
+        tx = decode_tx(parse_hex(P2SH_TX))
+        self.assertEqual(len(tx.inputs[0].script_sig), 253)
+        self.assertEqual(tx.txid, P2SH_TXID)
+        self.assertEqual((tx.size, tx.base_size), (370, 370))
+
+    def test_compact_size_bounds(self):
+        for n, encoded in COMPACT_SIZES.items():
+            with self.subTest(n=n):
+                self.assertEqual(_varint(n).hex(), encoded)
+                self.assertEqual(_Reader(bytes.fromhex(encoded)).varint(), n)
+
+    def test_compact_size_must_be_the_shortest(self):
+        # The largest value that is too small for each form, then the smallest that is not.
+        for encoded in ("fdfc00", "feffff0000", "ffffffffff00000000"):
+            with self.subTest(encoded=encoded), self.assertRaisesRegex(ValueError, "non-canonical"):
+                decode_tx(parse_hex("01000000" + encoded))
+        for encoded in ("fdfd00", "fe00000100", "ff0000000001000000"):
+            with self.subTest(encoded=encoded), self.assertRaisesRegex(ValueError, "more items"):
+                decode_tx(parse_hex("01000000" + encoded))
 
     def test_segwit_bip143(self):
         raw = parse_hex(BIP143_TX)
