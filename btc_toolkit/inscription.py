@@ -28,7 +28,7 @@ import hashlib
 from typing import Any
 
 from .api import MempoolAPIError, field_bool, field_objects
-from .opreturn import fetch_transaction, _validate_txid
+from .opreturn import _is_hex, fetch_transaction, _validate_txid
 
 # Tags are compared as raw bytes, as ord does: b"\x01\x00" is not the content-type tag.
 TAG_CONTENT_TYPE = b"\x01"
@@ -234,8 +234,11 @@ def get_inscriptions(txid: str, network: str = "mainnet") -> list[Envelope]:
     txid = _validate_txid(txid)
     data = fetch_transaction(txid, network)
     path = "/tx"
+    vins = field_objects(data, "vin", path)
+    if not vins:
+        raise MempoolAPIError(f"Unexpected response from {path}: transaction has no inputs")
     found: list[Envelope] = []
-    for index, vin in enumerate(field_objects(data, "vin", path)):
+    for index, vin in enumerate(vins):
         if field_bool(vin, "is_coinbase", path):
             continue
         witness = vin.get("witness")
@@ -243,10 +246,9 @@ def get_inscriptions(txid: str, network: str = "mainnet") -> list[Envelope]:
             witness = []
         if not isinstance(witness, list) or not all(isinstance(w, str) for w in witness):
             raise MempoolAPIError(f"Unexpected response from {path}: 'witness' is not a list of hex strings")
-        try:
-            items = [bytes.fromhex(w) for w in witness]
-        except ValueError:
-            raise MempoolAPIError(f"Unexpected response from {path}: a witness item is not hex") from None
+        if not all(_is_hex(w) for w in witness):
+            raise MempoolAPIError(f"Unexpected response from {path}: a witness item is not hex")
+        items = [bytes.fromhex(w) for w in witness]
         script = tapscript(items)
         if script is None:
             continue
