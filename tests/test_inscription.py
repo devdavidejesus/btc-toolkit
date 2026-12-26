@@ -133,6 +133,18 @@ class TestEnvelopes(unittest.TestCase):
             with self.subTest(vin=vin), self.assertRaises(MempoolAPIError):
                 self.find({"vin": [vin]})
 
+    def test_empty_vin_is_an_api_error(self):
+        with self.assertRaisesRegex(MempoolAPIError, "no inputs"):
+            self.find({"vin": []})
+
+    def test_witness_rejects_whitespace_and_allows_empty_item(self):
+        for bad_hex in ("51 ae", "51\nae", " 51"):
+            with self.subTest(bad_hex=bad_hex), self.assertRaisesRegex(MempoolAPIError, "witness item is not hex"):
+                self.find({"vin": [{"is_coinbase": False, "witness": [bad_hex]}]})
+        # P2WSH multisig spends carry an empty "" dummy element at index 0.
+        multisig_spend = {"vin": [{"is_coinbase": False, "witness": ["", "30" * 36, "5121" + "02" * 33 + "51ae"]}]}
+        self.assertEqual(self.find(multisig_spend), [])
+
     def test_helpers(self):
         for truncated in (b"\x4c", b"\x4d\x01", b"\x05ab", b"\x4c\x05ab"):
             with self.subTest(script=truncated.hex()), self.assertRaises(TruncatedScript):

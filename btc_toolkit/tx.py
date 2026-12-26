@@ -18,7 +18,7 @@ from typing import Any
 from .api import MempoolAPIError, field_bool, field_int, field_object, field_objects, field_opt_int, field_str
 from .api import as_array, field_hash, field_opt_hash, field_opt_str, field_opt_timestamp, get_json
 from .encoding import parse_address, script_address, script_type
-from .opreturn import fetch_transaction, TransactionNotFoundError as TransactionNotFoundError  # re-exported
+from .opreturn import _is_hex, fetch_transaction, TransactionNotFoundError as TransactionNotFoundError  # re-exported
 
 # Inputs with sequence below this value signal BIP 125 replace-by-fee
 _RBF_SEQUENCE_THRESHOLD = 0xFFFFFFFE
@@ -77,10 +77,19 @@ class TxOutput:
 def _script(obj: dict[str, Any], path: str) -> bytes:
     """The scriptPubKey bytes of an output (hex in the API)."""
     hex_script = field_str(obj, "scriptpubkey", path)
-    try:
-        return bytes.fromhex(hex_script)
-    except ValueError:
-        raise MempoolAPIError(f"Unexpected response from {path}: 'scriptpubkey' is not hex") from None
+    if not _is_hex(hex_script):
+        raise MempoolAPIError(f"Unexpected response from {path}: 'scriptpubkey' is not hex")
+    return bytes.fromhex(hex_script)
+
+
+def _prevout(inp: dict[str, Any], path: str) -> dict[str, Any]:
+    """Return an input's prevout object, or {} when missing or null (as on a coinbase)."""
+    raw = inp.get("prevout")
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise MempoolAPIError(f"Unexpected response from {path}: 'prevout' is not an object")
+    return raw
 
 
 def _address(obj: dict[str, Any], script: bytes, network: str, path: str) -> str | None:
@@ -170,9 +179,7 @@ def _inputs(vin: list[dict[str, Any]], network: str, path: str) -> list[TxInput]
     out = []
     for n, i in enumerate(vin):
         coinbase = field_bool(i, "is_coinbase", path)
-        prevout = i.get("prevout") or {}
-        if not isinstance(prevout, dict):
-            raise MempoolAPIError(f"Unexpected response from {path}: 'prevout' is not an object")
+        prevout = _prevout(i, path)
         script = b"" if coinbase else _script(prevout, path)
         out.append(TxInput(
             index=n,
@@ -241,9 +248,7 @@ def get_tx(txid: str, network: str = "mainnet", inputs: bool = False, outputs: b
     total_input = 0
     is_rbf = False
     for i in vin:
-        prevout = i.get("prevout") or {}  # null for a coinbase input
-        if not isinstance(prevout, dict):
-            raise MempoolAPIError(f"Unexpected response from {path}: 'prevout' is not an object")
+        prevout = _prevout(i, path)
         sequence = field_int(i, "sequence", path)  # required on every input, a coinbase's included
         if field_bool(i, "is_coinbase", path):
             continue  # a coinbase input spends nothing, and cannot be replaced (BIP 125 covers spends only)
