@@ -12,6 +12,7 @@ from btc_toolkit import cli
 from btc_toolkit.api import MempoolAPIError, NotFoundError
 from btc_toolkit.opreturn import decode_op_return
 from btc_toolkit.tx import get_tx
+from tests.raw import raw_tx
 from tests.test_rawtx import BIP143_TX, GENESIS_TX, GENESIS_TXID
 
 TXID = "f4ac7abcb689df30ec5e8d829733622f389ca91367c47b319bc582e653cd8cab"
@@ -116,26 +117,23 @@ class TestTxDetails(unittest.TestCase):
 
 
 class TestOpReturnProtocols(unittest.TestCase):
-    def tag(self, script_hex, asm, coinbase=False):
-        tx = {"vin": [{"is_coinbase": coinbase}],
-              "vout": [{"scriptpubkey_type": "op_return", "scriptpubkey": script_hex, "scriptpubkey_asm": asm}]}
-        with patch("btc_toolkit.opreturn.fetch_transaction", return_value=tx):
+    def tag(self, script_hex, coinbase=False):
+        tx = raw_tx(script_hex, coinbase=coinbase)
+        with patch("btc_toolkit.opreturn.fetch_raw_transaction", return_value=tx):
             return decode_op_return(TXID)[0].protocol
 
     def test_tags(self):
-        self.assertEqual(self.tag("6a5d0414011400", "OP_RETURN OP_PUSHNUM_13 OP_PUSHBYTES_4 14011400"), "runes")
+        self.assertEqual(self.tag("6a5d0414011400"), "runes")
         commitment = "6a24aa21a9ed" + "11" * 32
-        asm = "OP_RETURN OP_PUSHBYTES_36 aa21a9ed" + "11" * 32
-        self.assertEqual(self.tag(commitment, asm, coinbase=True), "witness_commitment")
-        self.assertIsNone(self.tag(commitment, asm))  # the same bytes outside a coinbase are not a commitment
+        self.assertEqual(self.tag(commitment, coinbase=True), "witness_commitment")
+        self.assertIsNone(self.tag(commitment))  # the same bytes outside a coinbase are not a commitment
         omni = "6a14" + (b"omni" + bytes(16)).hex()
-        self.assertEqual(self.tag(omni, "OP_RETURN OP_PUSHBYTES_20 " + (b"omni" + bytes(16)).hex()), "omni")
-        self.assertIsNone(self.tag("6a0568656c6c6f", "OP_RETURN OP_PUSHBYTES_5 68656c6c6f"))
+        self.assertEqual(self.tag(omni), "omni")
+        self.assertIsNone(self.tag("6a0568656c6c6f"))
 
     def test_text_mode_names_the_protocol(self):
-        tx = {"vin": [], "vout": [{"scriptpubkey_type": "op_return", "scriptpubkey": "6a5d0414011400",
-                        "scriptpubkey_asm": "OP_RETURN OP_PUSHNUM_13 OP_PUSHBYTES_4 14011400"}]}
-        with patch("btc_toolkit.opreturn.fetch_transaction", return_value=tx):
+        tx = raw_tx("6a5d0414011400")
+        with patch("btc_toolkit.opreturn.fetch_raw_transaction", return_value=tx):
             code, out, _ = _run(["opreturn", TXID])
             self.assertIn("Runes (Runestone)", out)
             code, out, _ = _run(["opreturn", TXID, "--json"])
@@ -189,16 +187,16 @@ class TestDecodeCli(unittest.TestCase):
         self.assertEqual(code, 2)
 
     def test_txid_mode_checks_the_hash(self):
-        with patch("btc_toolkit.cli.get_text", return_value=GENESIS_TX):
+        with patch("btc_toolkit.opreturn.get_text", return_value=GENESIS_TX):
             code, out, _ = _run(["decode", "--txid", GENESIS_TXID])
             self.assertEqual(code, 0)
             self.assertIn("hashes to the txid asked for", out)
             code, out, _ = _run(["decode", "--txid", "11" * 32, "--json"])  # the API returns another tx's bytes
             self.assertEqual(code, 1)
             self.assertIn("hashes to", json.loads(out)["error"])
-        with patch("btc_toolkit.cli.get_text", return_value="zz"):
+        with patch("btc_toolkit.opreturn.get_text", return_value="zz"):
             self.assertEqual(_run(["decode", "--txid", GENESIS_TXID])[0], 1)
-        with patch("btc_toolkit.cli.get_text", side_effect=NotFoundError("x")):
+        with patch("btc_toolkit.opreturn.get_text", side_effect=NotFoundError("x")):
             code, out, _ = _run(["decode", "--txid", GENESIS_TXID])
             self.assertEqual(code, 1)
             self.assertIn("not found", out)
@@ -209,11 +207,11 @@ class TestDecodeCli(unittest.TestCase):
         from btc_toolkit.rawtx import decode_tx, parse_hex
         from tests.test_rawtx import BIP143_TX
         txid = decode_tx(parse_hex(BIP143_TX)).txid
-        with patch("btc_toolkit.cli.get_text", return_value=BIP143_TX):
+        with patch("btc_toolkit.opreturn.get_text", return_value=BIP143_TX):
             code, out, _ = _run(["decode", "--txid", txid])
         self.assertEqual(code, 0)
         self.assertIn("The txid does not cover the witness", out)
-        with patch("btc_toolkit.cli.get_text", return_value=GENESIS_TX):  # no witness: nothing to warn about
+        with patch("btc_toolkit.opreturn.get_text", return_value=GENESIS_TX):  # no witness: nothing to warn about
             self.assertNotIn("does not cover the witness", _run(["decode", "--txid", GENESIS_TXID])[1])
 
 

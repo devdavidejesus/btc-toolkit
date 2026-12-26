@@ -7,6 +7,9 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
 ## [Unreleased]
 
 ### Changed
+- `opreturn`: read the outputs from the raw transaction and check that it hashes to the txid asked for, so the API
+  cannot alter a message, leave one out or invent one (it can still say that the transaction was not found). It still
+  makes one request (`/tx/:txid/hex`), and the `--json` keys do not change; the text output says that the check was done.
 - Docs: the README demos were re-recorded with 1.9.1.
 
 ### Fixed

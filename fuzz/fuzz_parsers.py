@@ -97,14 +97,13 @@ def TestOneInput(data: bytes) -> None:
     if target == 0:  # parsers of API data: must never raise
         opreturn._extract_pushdata(s)
         opreturn._decode_hex_to_text(s)
-    elif target == 1:  # full OP_RETURN decode over arbitrary API output
-        prefix = "OP_RETURN " if fdp.ConsumeBool() else ""
-        vout = {"scriptpubkey_type": "op_return",
-                "scriptpubkey_asm": prefix + _text(fdp),
-                "scriptpubkey": ("6a" if fdp.ConsumeBool() else "") + s}
-        with patch.object(opreturn, "fetch_transaction", return_value={"vout": [vout]}), \
-                suppress(MempoolAPIError):
-            opreturn.decode_op_return(TXID)
+    elif target == 1:  # full OP_RETURN decode over an arbitrary output script: must never raise
+        script = (b"\x6a" if fdp.ConsumeBool() else b"") + fdp.ConsumeBytes(fdp.ConsumeIntInRange(0, 600))
+        prev = ("0" * 64, 0xFFFFFFFF) if fdp.ConsumeBool() else (TXID, 0)
+        raw = rawtx._serialize(2, [rawtx.RawInput(*prev, b"", 0, [])], [rawtx.RawOutput(0, script, None, "")], 0, False)
+        with patch.object(opreturn, "get_text", return_value=raw.hex()):
+            for item in opreturn.decode_op_return(rawtx.decode_tx(raw).txid):
+                item.to_dict()
     elif target == 2:  # user input validators: only ValueError is allowed
         with suppress(ValueError):
             opreturn._validate_txid(s)
@@ -146,20 +145,23 @@ def TestOneInput(data: bytes) -> None:
         data, text = _json(fdp), _text(fdp)
         proof, header = _json(fdp), _text(fdp)
         which = fdp.ConsumeIntInRange(0, 11)
-        # verify: a raw transaction that decodes is checked against its own txid, so the
-        # fuzzer gets past the hash check and into the Merkle proof and the header.
+        # verify and opreturn: a raw transaction that decodes is checked against its own txid, so the
+        # fuzzer gets past the hash check and into what follows it.
         try:
             vtxid = rawtx.decode_tx(rawtx.parse_hex(text), "mainnet").txid
         except ValueError:
             vtxid = TXID
         # /tx answers must name the txid asked for (#103): give part of the objects that
         # txid, so the fuzzer still gets past the check into the transaction parsers.
-        if which in (0, 1, 7, 8, 9) and isinstance(data, dict) and fdp.ConsumeBool():
+        if which in (1, 7, 8, 9) and isinstance(data, dict) and fdp.ConsumeBool():
             data["txid"] = TXID
         if which == 10 and fdp.ConsumeBool():
             text = text if vtxid != TXID else GENESIS_TX
             vtxid, data, proof, header = _consistent_verify(fdp, text)
+        if which == 0 and vtxid == TXID and fdp.ConsumeBool():  # opreturn: a real transaction, past the hash check
+            text, vtxid = GENESIS_TX, rawtx.decode_tx(rawtx.parse_hex(GENESIS_TX)).txid
         with patch.object(opreturn, "get_json", return_value=data), \
+                patch.object(opreturn, "get_text", return_value=text), \
                 patch.object(tx, "get_json", return_value=data), \
                 patch.object(balance, "get_json", return_value=data), \
                 patch.object(utxo, "get_json", return_value=data), \
@@ -169,7 +171,7 @@ def TestOneInput(data: bytes) -> None:
                 patch.object(verify, "get_json", side_effect=lambda p, *_: data if p.endswith("/status") else proof), \
                 patch.object(verify, "get_text", side_effect=lambda p, *_: text if p.endswith("/hex") else header), \
                 suppress(MempoolAPIError):
-            result = [lambda: opreturn.decode_op_return(TXID), lambda: tx.get_tx(TXID),
+            result = [lambda: opreturn.decode_op_return(vtxid), lambda: tx.get_tx(TXID),
                       lambda: balance.get_balance(ADDR), lambda: utxo.get_utxos(ADDR), fees.get_fees,
                       lambda: block.get_block("latest"), lambda: block.get_block(TXID),
                       lambda: tx.get_tx(TXID, inputs=True, outputs=True),

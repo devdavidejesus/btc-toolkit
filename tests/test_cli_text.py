@@ -11,6 +11,7 @@ from btc_toolkit.api import MempoolAPIError
 from btc_toolkit.balance import AddressNotFoundError
 from btc_toolkit.block import BlockNotFoundError
 from btc_toolkit.opreturn import TransactionNotFoundError
+from tests.raw import raw_tx
 
 TXID = "f4ac7abcb689df30ec5e8d829733622f389ca91367c47b319bc582e653cd8cab"
 ADDR = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"
@@ -88,35 +89,32 @@ class TestTextErrorTriad(unittest.TestCase):
 
 
 class TestOpreturnText(unittest.TestCase):
-    @patch("btc_toolkit.opreturn.fetch_transaction")
+    @patch("btc_toolkit.opreturn.fetch_raw_transaction")
     def test_message_decoded(self, m):
-        m.return_value = _tx(vout=[{"value": 0, "scriptpubkey": "6a05" + b"hello".hex(),
-                                    "scriptpubkey_type": "op_return"}])
+        m.return_value = raw_tx("6a05" + b"hello".hex())
         code, out = _run(["opreturn", TXID])
         self.assertEqual(code, 0)
         self.assertIn("hello", out)
         self.assertIn("Found 1 OP_RETURN", out)
 
-    @patch("btc_toolkit.opreturn.fetch_transaction")
+    @patch("btc_toolkit.opreturn.fetch_raw_transaction")
     def test_raw_prints_hex_only(self, m):
-        m.return_value = _tx(vout=[{"value": 0, "scriptpubkey": "6a05" + b"hello".hex(),
-                                    "scriptpubkey_type": "op_return"}])
+        m.return_value = raw_tx("6a05" + b"hello".hex())
         code, out = _run(["opreturn", TXID, "--raw"])
         self.assertEqual(code, 0)
         self.assertIn(b"hello".hex(), out)
         self.assertNotIn("Message:", out)
 
-    @patch("btc_toolkit.opreturn.fetch_transaction")
+    @patch("btc_toolkit.opreturn.fetch_raw_transaction")
     def test_binary_payload(self, m):
-        m.return_value = _tx(vout=[{"value": 0, "scriptpubkey": "6a04ff00ff00",
-                                    "scriptpubkey_type": "op_return"}])
+        m.return_value = raw_tx("6a04ff00ff00")
         code, out = _run(["opreturn", TXID])
         self.assertEqual(code, 0)
         self.assertIn("binary data", out)
 
-    @patch("btc_toolkit.opreturn.fetch_transaction")
+    @patch("btc_toolkit.opreturn.fetch_raw_transaction")
     def test_no_opreturn(self, m):
-        m.return_value = _tx()
+        m.return_value = raw_tx("0014" + "ab" * 20)
         code, out = _run(["opreturn", TXID])
         self.assertEqual(code, 0)
         self.assertIn("No OP_RETURN outputs", out)

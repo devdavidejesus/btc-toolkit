@@ -1,14 +1,23 @@
 """Tests for the OP_RETURN decoder."""
 
+import io
+import json
 import unittest
+from contextlib import redirect_stdout
 from unittest.mock import patch
 
+from btc_toolkit import cli
+from btc_toolkit.api import NotFoundError
 from btc_toolkit.opreturn import (
     decode_op_return,
+    fetch_raw_transaction,
     _decode_hex_to_text,
     _extract_pushdata,
     OPReturnData,
+    TransactionNotFoundError,
 )
+from btc_toolkit.rawtx import decode_tx
+from tests.raw import raw_hex, raw_tx
 
 
 class TestHexDecode(unittest.TestCase):
@@ -45,41 +54,18 @@ class TestExtractPushdata(unittest.TestCase):
 
 
 class TestDecodeOPReturn(unittest.TestCase):
-    @patch("btc_toolkit.opreturn.fetch_transaction")
+    @patch("btc_toolkit.opreturn.fetch_raw_transaction")
     def test_decode_text_message(self, mock_fetch):
-        mock_fetch.return_value = {
-            "vin": [],
-            "vout": [
-                {
-                    "scriptpubkey_type": "v0_p2wpkh",
-                    "scriptpubkey": "0014abcdef",
-                    "scriptpubkey_asm": "OP_0 OP_PUSHBYTES_20 abcdef",
-                },
-                {
-                    "scriptpubkey_type": "op_return",
-                    "scriptpubkey": "6a0568656c6c6f",
-                    "scriptpubkey_asm": "OP_RETURN OP_PUSHBYTES_5 68656c6c6f",
-                },
-            ]
-        }
+        mock_fetch.return_value = raw_tx("0014" + "ab" * 20, "6a0568656c6c6f")
         results = decode_op_return("a" * 64)
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0].decoded_text, "hello")
         self.assertEqual(results[0].vout_index, 1)
         self.assertEqual(results[0].size, 5)
 
-    @patch("btc_toolkit.opreturn.fetch_transaction")
+    @patch("btc_toolkit.opreturn.fetch_raw_transaction")
     def test_no_opreturn(self, mock_fetch):
-        mock_fetch.return_value = {
-            "vin": [],
-            "vout": [
-                {
-                    "scriptpubkey_type": "v0_p2wpkh",
-                    "scriptpubkey": "0014abcdef",
-                    "scriptpubkey_asm": "OP_0 OP_PUSHBYTES_20 abcdef",
-                },
-            ]
-        }
+        mock_fetch.return_value = raw_tx("0014" + "ab" * 20)
         self.assertEqual(len(decode_op_return("b" * 64)), 0)
 
     def test_invalid_txid(self):
@@ -103,37 +89,74 @@ class TestOPReturnData(unittest.TestCase):
         self.assertNotIn("raw_bytes", d)
 
 
-class TestMalformedApiScripts(unittest.TestCase):
-    """Regression tests for an issue found by fuzzing (fuzz/fuzz_parsers.py):
-    a non-hex scriptpubkey from the API used to surface as ValueError, which the
-    CLI reports as *invalid user input* (exit 2)."""
+class TestVerifiedTransaction(unittest.TestCase):
+    """The outputs come from a raw transaction that hashes to the txid asked for, not from the API's word."""
 
+    def setUp(self) -> None:
+        self.raw = raw_hex("6a0568656c6c6f")
+        self.txid = decode_tx(bytes.fromhex(self.raw)).txid
+
+    def _run(self, answer, *argv):
+        out = io.StringIO()
+        with patch("btc_toolkit.opreturn.get_text", return_value=answer), redirect_stdout(out):
+            code = cli.run(["opreturn", self.txid, *argv])
+        return code, out.getvalue()
+
+    def test_the_raw_transaction_is_checked_and_decoded(self):
+        code, out = self._run(self.raw + "\n")
+        self.assertEqual(code, 0)
+        self.assertIn("hashes to the txid asked for", out)
+        self.assertIn("hello", out)
+        code, out = self._run(self.raw, "--json")
+        self.assertEqual((code, json.loads(out)["outputs"][0]["decoded_text"]), (0, "hello"))
+
+    def test_another_transaction_is_refused(self):
+        lie = raw_hex("6a05" + b"HELLO".hex())
+        code, out = self._run(lie)
+        self.assertEqual(code, 1)
+        self.assertIn(f"hashes to {decode_tx(bytes.fromhex(lie)).txid}, not to {self.txid}", out)
+        self.assertNotIn("HELLO", out)
+        self.assertNotIn("hashes to the txid asked for", out)
+
+    def test_bytes_that_are_not_a_transaction_are_an_api_error(self):
+        for bad in ("", "zz", "<html>", self.raw[:-2], self.raw + "00", self.raw[:-1]):
+            with self.subTest(bad=bad[-12:]):
+                code, out = self._run(bad, "--json")
+                self.assertEqual(code, 1)
+                self.assertIn("does not decode", json.loads(out)["error"])
+
+    def test_the_witness_does_not_change_the_answer(self):
+        # A txid does not commit to the witness: with or without one, the outputs are the ones it commits to.
+        code, out = self._run(raw_hex("6a0568656c6c6f", witness=(b"\x01" * 64,)), "--json")
+        self.assertEqual((code, json.loads(out)["outputs"][0]["decoded_text"]), (0, "hello"))
+
+    def test_the_network_reaches_the_request_and_the_addresses(self):
+        raw = raw_hex("0014" + "ab" * 20, "6a0568656c6c6f")
+        txid = decode_tx(bytes.fromhex(raw)).txid
+        for argv in (["opreturn", txid], ["decode", "--txid", txid]):
+            out = io.StringIO()
+            with self.subTest(argv=argv), redirect_stdout(out), \
+                    patch("btc_toolkit.opreturn.get_text", return_value=raw) as get:
+                self.assertEqual(cli.run([*argv, "-n", "signet"]), 0)
+                get.assert_called_once_with(f"/tx/{txid}/hex", "signet")
+        self.assertIn("tb1q", out.getvalue())  # decode shows the address, of the network asked for
+
+    def test_not_found(self):
+        with patch("btc_toolkit.opreturn.get_text", side_effect=NotFoundError("404")), \
+                self.assertRaises(TransactionNotFoundError):
+            fetch_raw_transaction(self.txid)
+
+    def test_an_invalid_txid_is_not_requested(self):
+        with patch("btc_toolkit.opreturn.get_text", side_effect=AssertionError("no request")), \
+                self.assertRaises(ValueError):
+            fetch_raw_transaction("abc")
+
+
+class TestExtractPushdataOnBadHex(unittest.TestCase):
     def test_extract_pushdata_never_raises_on_non_hex(self):
-        from btc_toolkit.opreturn import _extract_pushdata
         for bad in ("\x7f5", "+f04abcd", "zz", "6a 04", "٠١"):
             with self.subTest(bad=bad):
                 self.assertIsNone(_extract_pushdata(bad))
-
-    def test_malformed_scriptpubkey_is_an_api_error(self):
-        from btc_toolkit.api import MempoolAPIError
-        from btc_toolkit.opreturn import decode_op_return
-        vout = {"scriptpubkey_type": "op_return", "scriptpubkey_asm": "", "scriptpubkey": "6a\x7f5"}
-        with patch("btc_toolkit.opreturn.fetch_transaction", return_value={"vin": [], "vout": [vout]}), \
-                self.assertRaises(MempoolAPIError) as ctx:
-            decode_op_return("0" * 64)
-        self.assertIn("malformed scriptpubkey", str(ctx.exception))
-
-    def test_cli_reports_it_as_api_error_exit_1(self):
-        import io
-        from contextlib import redirect_stdout
-        from btc_toolkit import cli
-        vout = {"scriptpubkey_type": "op_return", "scriptpubkey_asm": "", "scriptpubkey": "6azz"}
-        with patch("btc_toolkit.opreturn.fetch_transaction", return_value={"vin": [], "vout": [vout]}):
-            buf = io.StringIO()
-            with redirect_stdout(buf):
-                code = cli.run(["opreturn", "0" * 64])
-        self.assertEqual(code, 1)
-        self.assertIn("malformed scriptpubkey", buf.getvalue())
 
 
 class TestScriptParsingEdges(unittest.TestCase):
@@ -198,30 +221,11 @@ class TestDecodeEdges(unittest.TestCase):
         # A bare OP_RETURN, OP_RETURN OP_0 and a Runestone marker with no data are
         # still OP_RETURN outputs: reported with an empty payload, not skipped.
         from btc_toolkit.opreturn import decode_op_return
-        tx = {"vin": [], "vout": [
-            {"scriptpubkey_type": "op_return", "scriptpubkey_asm": "OP_RETURN", "scriptpubkey": "6a"},
-            {"scriptpubkey_type": "op_return", "scriptpubkey_asm": "OP_RETURN OP_0", "scriptpubkey": "6a00"},
-            {"scriptpubkey_type": "op_return", "scriptpubkey_asm": "OP_RETURN OP_PUSHNUM_13", "scriptpubkey": "6a5d"},
-            {"scriptpubkey_type": "op_return", "scriptpubkey_asm": "OP_RETURN OP_PUSHBYTES_2 6869",
-             "scriptpubkey": "6a026869"},
-        ]}
-        with patch("btc_toolkit.opreturn.fetch_transaction", return_value=tx):
+        tx = raw_tx("6a", "6a00", "6a5d", "6a026869")
+        with patch("btc_toolkit.opreturn.fetch_raw_transaction", return_value=tx):
             out = decode_op_return("0" * 64)
         self.assertEqual([(o.vout_index, o.raw_hex, o.size, o.decoded_text) for o in out],
                          [(0, "", 0, None), (1, "", 0, None), (2, "", 0, None), (3, "6869", 2, "hi")])
-
-    def test_the_script_bytes_decide_not_the_api_labels(self):
-        # The API's scriptpubkey_type and scriptpubkey_asm are ignored: a lying label changes nothing.
-        from btc_toolkit.opreturn import decode_op_return
-        tx = {"vin": [], "vout": [
-            {"scriptpubkey_type": "op_return", "scriptpubkey_asm": "OP_RETURN OP_PUSHBYTES_4 66616b65",
-             "scriptpubkey": "51"},                                                     # not an OP_RETURN script
-            {"scriptpubkey_type": "v0_p2wpkh", "scriptpubkey_asm": "OP_RETURN OP_PUSHBYTES_5 68656c6c6f",
-             "scriptpubkey": "6a05776f726c64"},                                         # an OP_RETURN saying "world"
-        ]}
-        with patch("btc_toolkit.opreturn.fetch_transaction", return_value=tx):
-            out = decode_op_return("0" * 64)
-        self.assertEqual([(o.vout_index, o.decoded_text) for o in out], [(1, "world")])
 
     def test_raw_script_pushdata4_and_small_number_opcodes(self):
         from btc_toolkit.opreturn import _extract_pushdata

@@ -28,9 +28,9 @@ import unicodedata
 
 from . import __version__
 from . import colors as c
-from .api import custom_api_in_use, get_text, set_api_base, set_timeout
-from .api import MempoolAPIError, NotFoundError, SUPPORTED_NETWORKS
-from .opreturn import decode_op_return, TransactionNotFoundError, _validate_txid
+from .api import custom_api_in_use, set_api_base, set_timeout
+from .api import MempoolAPIError, SUPPORTED_NETWORKS
+from .opreturn import decode_op_return, fetch_raw_transaction, TransactionNotFoundError
 from .balance import get_balance, AddressNotFoundError
 from .fees import get_fees
 from .block import get_block, BlockNotFoundError
@@ -156,6 +156,7 @@ def _cmd_opreturn(args: argparse.Namespace) -> int:
         print(f"  {c.red('✗')} {_terminal_safe(str(e))}\n")
         return 2
 
+    print(f"  {c.green('✓')} The raw transaction hashes to the txid asked for (recomputed locally)\n")
     if not results:
         print(f"  {c.yellow('⚠')}  No OP_RETURN outputs found in this transaction.\n")
         return 0
@@ -778,11 +779,7 @@ def _cmd_decode(args: argparse.Namespace) -> int:
         if args.decode_txid is not None:
             if args.rawtx is not None:
                 raise ValueError("pass either a raw transaction or --txid, not both")
-            txid = _validate_txid(args.decode_txid)
-            try:
-                text = get_text(f"/tx/{txid}/hex", args.network)
-            except NotFoundError as e:
-                raise TransactionNotFoundError(f"Transaction not found: {txid}") from e
+            tx = fetch_raw_transaction(args.decode_txid, args.network)
             source = _source()
         elif args.rawtx is None or args.rawtx == "-":
             if sys.stdin is None or (args.rawtx is None and sys.stdin.isatty()):
@@ -797,14 +794,7 @@ def _cmd_decode(args: argparse.Namespace) -> int:
             text = text.strip().removeprefix("0x").removeprefix("0X")
             if len(text) == 64 and all(ch in "0123456789abcdefABCDEF" for ch in text):
                 raise ValueError("this looks like a txid, not a raw transaction: use  btc-toolkit decode --txid <txid>")
-        try:
             tx = decode_tx(parse_hex(text), args.network)
-        except ValueError as e:
-            if args.decode_txid is not None:  # the API's bytes are malformed: an API problem, not the user's input
-                raise MempoolAPIError(f"the raw transaction from the API does not decode: {e}") from None
-            raise
-        if args.decode_txid is not None and tx.txid != txid:
-            raise MempoolAPIError(f"the raw transaction from the API hashes to {tx.txid}, not to {txid}")
     except (TransactionNotFoundError, MempoolAPIError) as e:
         return _decode_error(args, str(e), 1)
     except ValueError as e:

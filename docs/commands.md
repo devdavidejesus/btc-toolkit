@@ -26,7 +26,8 @@ check it, or need no API at all:
 | `verify` | The txid, the Merkle root, the header hash and its proof of work | The raw transaction, the Merkle proof and the header (each checked), and the block height |
 | `tx` | The addresses in `--inputs` / `--outputs`, from each output script, on a named network | Status, fee, values and what spent each output |
 | `address` | The address type, from the checksum-verified address | Balances, lifetime totals and counts |
-| `opreturn`, `inscription` | The decoding of the scripts and envelopes | The transaction, unchecked (`decode --txid` checks one); inscriptions could not be checked even then, as a txid does not commit to the witness |
+| `opreturn` | The txid, from the raw transaction, and the decoding of its scripts | The raw transaction (checked against the txid) |
+| `inscription` | The decoding of the envelopes | The witness, unchecked: a txid does not commit to it |
 | `balance`, `utxo` | The address check, before any request | Balances and UTXOs |
 | `block`, `fees` | Nothing | Everything shown |
 
@@ -155,6 +156,8 @@ btc-toolkit opreturn <txid> --json
 # Raw hex only
 btc-toolkit opreturn <txid> --raw
 ```
+
+The transaction comes as raw bytes and must hash to the txid asked for, so the API cannot alter a message, leave one out or invent one: a different transaction is an API error (exit code `1`). It can still say that the transaction was not found. This does not prove the transaction is in a block: `verify` checks that.
 
 Known protocol markers are named by their prefix: a Runes Runestone (`OP_RETURN OP_13`), Omni Layer (a payload starting with `omni` — a plain text message can start that way too), and the BIP 141 witness commitment in a coinbase. They are tagged, not decoded.
 
@@ -288,7 +291,7 @@ This is the same model used by Esplora/Electrs. Don't trust this page — verify
 ## Checking the data yourself
 
 Every txid, address, hex value and technical claim in the README and in this reference can be checked independently:
-- Transaction data: `https://mempool.space/api/tx/<txid>`
+- Transaction data: `https://mempool.space/api/tx/<txid>`, and its raw bytes (what `opreturn` reads): `https://mempool.space/api/tx/<txid>/hex`
 - Address data: `https://mempool.space/api/address/<address>`
 - Fee data: `https://mempool.space/api/v1/fees/recommended`
 - Block data: `https://mempool.space/api/block/<hash>`
