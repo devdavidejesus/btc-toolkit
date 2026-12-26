@@ -72,6 +72,17 @@ class TestGetTx(unittest.TestCase):
         self.assertFalse(get_tx(TXID).is_rbf)
 
     @patch("btc_toolkit.tx.fetch_transaction")
+    def test_rbf_sequence_threshold(self, mock_fetch):
+        for sequence, expected in ((0xFFFFFFFD, True), (0xFFFFFFFE, False), (0xFFFFFFFF, False)):
+            with self.subTest(sequence=hex(sequence)):
+                tx_data = dict(CONFIRMED_TX)
+                tx_data["vin"] = [
+                    {"is_coinbase": False, "sequence": sequence, "prevout": {"value": 100_000}},
+                ]
+                mock_fetch.return_value = tx_data
+                self.assertEqual(get_tx(TXID).is_rbf, expected)
+
+    @patch("btc_toolkit.tx.fetch_transaction")
     def test_coinbase_tx(self, mock_fetch):
         coinbase = {
             "txid": TXID,
