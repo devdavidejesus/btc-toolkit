@@ -206,6 +206,8 @@ btc-toolkit decode --txid <txid>           # fetch the raw tx and check it hashe
 
 Version, inputs, outputs (with their addresses and script types), witness, locktime, txid and wtxid, size, weight and vsize — computed from the bytes. The fee is not shown: it needs the values of the outputs being spent, which a raw transaction does not carry (`tx` has it).
 
+Any script whose first byte is `6a` (`OP_RETURN`) is intentionally labelled `OP_RETURN` by `decode` and `tx`, since all such outputs are unspendable. Bitcoin Core (`Solver`) labels a script `nulldata` only when the rest consists of data pushes, and `nonstandard` otherwise (for example, `6acd99718b0ed5`).
+
 ## validate — check an address offline
 
 ```bash

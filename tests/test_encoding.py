@@ -286,6 +286,11 @@ class TestScripts(unittest.TestCase):
         for cut in range(len(truncated)):
             self.assertNotEqual(script_type(truncated[:cut]), "multisig")
 
+    def test_op_return_labels_non_push_tails(self):
+        # All 0x6a-prefixed scripts are unspendable and intentionally labelled OP_RETURN,
+        # even when Bitcoin Core's Solver would call them nonstandard.
+        self.assertEqual(script_type(bytes.fromhex("6acd99718b0ed5")), "OP_RETURN")
+
 
 if __name__ == "__main__":
     unittest.main()

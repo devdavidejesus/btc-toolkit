@@ -292,7 +292,13 @@ def _is_multisig(script: bytes) -> bool:
 
 
 def script_type(script: bytes) -> str:
-    """Name the standard pattern of a scriptPubKey, or 'nonstandard'."""
+    """Name the standard pattern of a scriptPubKey, or 'nonstandard'.
+
+    Any script starting with 0x6a (OP_RETURN) is intentionally labelled
+    'OP_RETURN', since all such outputs are unspendable. Bitcoin Core's
+    Solver calls it 'nulldata' only when the rest consists of data pushes,
+    and 'nonstandard' otherwise (e.g. 6acd99718b0ed5).
+    """
     n = len(script)
     if n == 25 and script[:3] == b"\x76\xa9\x14" and script[23:] == b"\x88\xac":
         return "P2PKH"
