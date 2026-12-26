@@ -204,6 +204,19 @@ class TestVerify(unittest.TestCase):
             with self.assertRaisesRegex(VerificationError, "easier than the network allows"):
                 verify_tx(GENESIS_TXID, "mainnet")
 
+    def test_signet_header_one_step_above_pow_limit_is_refused(self):
+        header = (
+            "010000000000000000000000000000000000000000000000000000000000000000000000"
+            "3ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a"
+            "008f4d5faf77031e8ad22203"
+        )
+        block_hash = "2f53fc1f0cdd6b982b5050c794f7589b1824cec9f43149be55a3cf448de617ab"
+        self.assertEqual(sha256d(parse_hex(header))[::-1].hex(), block_hash)
+        status = {"confirmed": True, "block_height": 0, "block_hash": block_hash}
+        with _api(status=status, header=header), \
+                self.assertRaisesRegex(VerificationError, "easier than the network allows"):
+            verify_tx(GENESIS_TXID, "signet")
+
     def test_the_strong_threshold_is_fifty_tera(self):
         # 50e12 is written here, not read from `verify.STRONG_DIFFICULTY`: a test that reads the constant cannot catch
         # a changed one. No `bits` gives exactly this difficulty, so the difficulty of the header is patched instead.
