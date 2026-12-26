@@ -63,11 +63,11 @@ class TestPathsRequested(unittest.TestCase):
             self.assertEqual(_run(["tx", TXID]), 0)
         self.assert_requests(client, f"/tx/{TXID}")
 
-    def test_opreturn_requests_the_transaction(self):
-        client = _answering({f"/tx/{TXID}": TX_DATA})
-        with patch("btc_toolkit.opreturn.get_json", client):
-            self.assertEqual(_run(["opreturn", TXID]), 0)
-        self.assert_requests(client, f"/tx/{TXID}")
+    def test_opreturn_requests_the_raw_hex(self):
+        client = _answering({f"/tx/{GENESIS_TXID}/hex": GENESIS_TX})
+        with patch("btc_toolkit.opreturn.get_text", client):
+            self.assertEqual(_run(["opreturn", GENESIS_TXID]), 0)
+        self.assert_requests(client, f"/tx/{GENESIS_TXID}/hex")
 
     def test_inscription_requests_the_transaction(self):
         client = _answering({f"/tx/{TXID}": TX_DATA})
@@ -77,7 +77,7 @@ class TestPathsRequested(unittest.TestCase):
 
     def test_decode_txid_requests_the_raw_hex(self):
         client = _answering({f"/tx/{GENESIS_TXID}/hex": GENESIS_TX})
-        with patch("btc_toolkit.cli.get_text", client):
+        with patch("btc_toolkit.opreturn.get_text", client):
             self.assertEqual(_run(["decode", "--txid", GENESIS_TXID]), 0)
         self.assert_requests(client, f"/tx/{GENESIS_TXID}/hex")
 
