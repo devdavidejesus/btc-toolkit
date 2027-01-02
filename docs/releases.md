@@ -135,7 +135,7 @@ diff -r /tmp/verify/btc_toolkit-X.Y.Z/btc_toolkit /tmp/verify/src/btc_toolkit &&
 ```
 
 That compares the package. To compare the whole sdist (its build files and metadata too), rebuild it from the tag
-with the pinned tools (releases from 1.7.1 on), after the first five lines of "Rebuild" below (from `umask` to `pip install`):
+with the pinned tools (releases from 1.7.1 on), after the first six lines of "Rebuild" below (from `umask` to `pip install`):
 
 ```bash
 /tmp/verify/env/bin/python -m build --sdist --no-isolation
@@ -154,7 +154,8 @@ umask 022  # the file permissions recorded in the wheel follow the umask
 git clone https://github.com/devdavidejesus/btc-toolkit /tmp/verify/rebuild
 cd /tmp/verify/rebuild && git checkout -q vX.Y.Z
 python3 -m venv /tmp/verify/env
-/tmp/verify/env/bin/pip install --require-hashes -r .github/requirements/build.txt
+# up to 1.9.1 the file is .github/requirements/build.txt
+/tmp/verify/env/bin/pip install --require-hashes -r ci/requirements/build.txt
 SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" /tmp/verify/env/bin/python -m build --wheel --no-isolation
 /tmp/verify/env/bin/pip download btc-toolkit==X.Y.Z --no-deps --only-binary :all: -d /tmp/verify/pypi
 shasum -a 256 dist/btc_toolkit-X.Y.Z-py3-none-any.whl /tmp/verify/pypi/btc_toolkit-X.Y.Z-py3-none-any.whl

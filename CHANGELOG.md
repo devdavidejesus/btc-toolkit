@@ -11,6 +11,8 @@ versioning follows [SemVer](https://semver.org/). The `--json` output follows th
   cannot alter a message, leave one out or invent one (it can still say that the transaction was not found). It still
   makes one request (`/tx/:txid/hex`), and the `--json` keys do not change; the text output says that the check was done.
 - Docs: the README demos were re-recorded with 1.9.1.
+- CI: the hash-pinned CI tools moved from `.github/requirements` to `ci/requirements`. GitHub refuses a Dependabot pull
+  request that changes them under `.github/`, so their updates failed.
 
 ### Fixed
 - `tx`: reject transactions with empty `vin` or `vout` as `MempoolAPIError`.

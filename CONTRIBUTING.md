@@ -78,7 +78,8 @@ btc-toolkit/
 ├── assets/               # Logo, icon, social preview and the README demos
 ├── .github/
 │   ├── workflows/        # CI, release, CodeQL, fuzz, Scorecard, weekly live smoke test
-│   ├── scripts/          # Release notes, live smoke test, demo recorder, brand assets
+│   └── scripts/          # Release notes, live smoke test, demo recorder, brand assets
+├── ci/
 │   └── requirements/     # Hash-pinned CI tools
 ├── docs/
 │   ├── commands.md       # Every command, option and example
