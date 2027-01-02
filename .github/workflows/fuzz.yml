@@ -33,7 +33,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - run: pip install --require-hashes -r .github/requirements/fuzz.txt
+      - run: pip install --require-hashes -r ci/requirements/fuzz.txt
       - name: Fuzz the parsers for 2 minutes
         env:
           PYTHONPATH: ${{ github.workspace }}  # import the package from source; nothing else installed

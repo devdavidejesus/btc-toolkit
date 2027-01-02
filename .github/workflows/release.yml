@@ -73,7 +73,7 @@ jobs:
             echo "::error::GitHub answered HTTP $code for the release $GITHUB_REF_NAME"
             exit 1
           fi
-      - run: "pip install --require-hashes --only-binary :all: -r .github/requirements/build.txt"
+      - run: "pip install --require-hashes --only-binary :all: -r ci/requirements/build.txt"
       - name: Build (the wheel is reproducible from the tag; see docs/releases.md)
         run: SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" python -m build --no-isolation
       - name: Smoke-test the built wheel
@@ -126,7 +126,7 @@ jobs:
         # next step, the one that holds the token able to create the release.
         run: |
           python -m venv "$RUNNER_TEMP/sign"
-          "$RUNNER_TEMP/sign/bin/pip" install --require-hashes --only-binary :all: -r .github/requirements/sign.txt
+          "$RUNNER_TEMP/sign/bin/pip" install --require-hashes --only-binary :all: -r ci/requirements/sign.txt
           "$RUNNER_TEMP/sign/bin/python" -m sigstore sign dist/*
       - name: Create the GitHub Release with the signed files
         env:
